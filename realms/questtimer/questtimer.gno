@@ -30,6 +30,10 @@ func PostQuest(cur realm, title string, deadline time.Time, reward int64) string
 	if !cur.Previous().IsUserCall() {
 		panic("quest posting must be a direct user call")
 	}
+	return postQuest(cur, title, deadline, reward)
+}
+
+func postQuest(cur realm, title string, deadline time.Time, reward int64) string {
 	if quest.Status == "Open" {
 		panic("complete or expire the active quest before posting another")
 	}
@@ -58,10 +62,14 @@ func PostQuest(cur realm, title string, deadline time.Time, reward int64) string
 
 // PostQuestIn takes a relative deadline delay for simple gnoweb forms.
 func PostQuestIn(cur realm, title string, deadlineDelaySeconds int64, reward int64) string {
+	runtime.AssertOriginCall()
+	if !cur.Previous().IsUserCall() {
+		panic("quest posting must be a direct user call")
+	}
 	if deadlineDelaySeconds < 30 || deadlineDelaySeconds > 604800 {
 		panic("deadline delay must be between 30 seconds and 7 days")
 	}
-	return PostQuest(cur, title, time.Now().Add(time.Duration(deadlineDelaySeconds)*time.Second), reward)
+	return postQuest(cur, title, time.Now().Add(time.Duration(deadlineDelaySeconds)*time.Second), reward)
 }
 
 // Complete lets the first caller claim the reward before the deadline.
