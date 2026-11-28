@@ -23,7 +23,33 @@ const (
 
 var (
 	targetPattern = regexp.MustCompile("^gno\\.land/r/[a-zA-Z0-9._/-]+$")
-	actionPattern = regexp.MustCompile("^[A-Z][A-Za-z0-9_]*$")
+	actionPattern = regexp.MustCompile("^[A-Z][A-Za-z0-9_]*$"),
+	txHashPattern = regexp.MustCompile(`(?m)^\s*TX HASH:\s*(\S+)\s*package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"os"
+	"os/exec"
+	"regexp"
+	"strings"
+	"time"
+)
+
+const (
+	defaultRPC     = "https://rpc.onyx.testnets.gno.land:443"
+	defaultChainID = "onyx-1"
+	defaultLimit   = 100
+)
+
+var (
+	targetPattern = regexp.MustCompile("^gno\\.land/r/[a-zA-Z0-9._/-]+$")
+)
 )
 
 type BellCall struct {
@@ -119,9 +145,22 @@ func run(parent context.Context) error {
 			failures = append(failures, fmt.Errorf("bell %s: %w: %s", call.ID, err, strings.TrimSpace(out)))
 			continue
 		}
-		log.Printf("bell %s transaction submitted", call.ID)
+		txHash := extractTxHash(out)
+		if txHash == "" {
+			failures = append(failures, fmt.Errorf("bell %s: transaction output contained no TX HASH", call.ID))
+			continue
+		}
+		log.Printf("bell %s TX HASH: %s", call.ID, txHash)
 	}
 	return errors.Join(failures...)
+}
+
+func extractTxHash(output string) string {
+	matches := txHashPattern.FindStringSubmatch(output)
+	if len(matches) != 2 {
+		return ""
+	}
+	return matches[1]
 }
 
 func normalizeMnemonic(value string) string {
