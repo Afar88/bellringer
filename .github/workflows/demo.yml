@@ -191,15 +191,37 @@ jobs:
             local send_amount="$4"
             shift 4
 
-            local -a command_args
+            local -a command_args simulation_args
             command_args=(maketx call -pkgpath "$package" -func "$function" -send "$send_amount")
             local argument
             for argument in "$@"; do
               command_args+=(-args "$argument")
             done
+
+            # Simulate the exact call, then add a 30% safety margin to the
+            # suggested gas-wanted. Fall back to 10M if estimation is unavailable.
+            local simulation_output suggested_gas gas_wanted
+            simulation_args=("${command_args[@]}" -gas-fee 4000ugnot -gas-wanted 10000000
+              -chainid "$GNOLAND_CHAIN_ID" -remote "$GNOLAND_RPC" -simulate only
+              -insecure-password-stdin "$DEMO_KEY_NAME" --home "$KEY_HOME")
+            if simulation_output="$(printf '\n' | "$GNOKEY" "${simulation_args[@]}" 2>&1)"; then
+              suggested_gas="$(printf '%s\n' "$simulation_output" | sed -nE 's/.*suggested gas-wanted \(gas used \+ 5%\): ([0-9]+).*/\1/p' | tail -n 1)"
+              if [[ "$suggested_gas" =~ ^[0-9]+$ ]]; then
+                gas_wanted="$(((suggested_gas * 130 + 99) / 100))"
+              else
+                echo "::warning::Could not parse simulated gas recommendation for $label; using 10000000."
+                gas_wanted=10000000
+              fi
+            else
+              echo "::warning::Simulation failed for $label; using 10000000."
+              printf '%s\n' "$simulation_output" >&2
+              gas_wanted=10000000
+            fi
+            printf 'Gas for %s: suggested=%s, submitted=%s (30%% margin)\n' "$label" "${suggested_gas:-unavailable}" "$gas_wanted"
+
             command_args+=(
               -gas-fee 4000ugnot
-              -gas-wanted 3000000
+              -gas-wanted "$gas_wanted"
               -chainid "$GNOLAND_CHAIN_ID"
               -remote "$GNOLAND_RPC"
               -broadcast
@@ -229,7 +251,6 @@ jobs:
             printf '%s TX HASH: %s\n' "$label" "$CALL_HASH"
             printf -- '- **%s:** %s\n' "$label" "$CALL_HASH" >> "$GITHUB_STEP_SUMMARY"
           }
-
           query_string() {
             local expression="$1"
             local response payload value

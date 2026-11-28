@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"regexp"
 	"strings"
+	"strconv"
 	"time"
 )
 
@@ -25,6 +26,7 @@ const (
 var (
 	targetPattern = regexp.MustCompile("^gno\\.land/r/[a-zA-Z0-9._/-]+$")
 	actionPattern = regexp.MustCompile("^[A-Z][A-Za-z0-9_]*$")
+	suggestedGasPattern = regexp.MustCompile("suggested gas-wanted \\(gas used \\+ 5%\\): ([0-9]+)")
 )
 
 type BellCall struct {
@@ -44,6 +46,46 @@ type aminoValue struct {
 
 type aminoQueueResponse struct {
 	Results []aminoValue `json:"results"`
+}
+
+// suggestedGasWanted extracts gnokey's 5%-margin estimate from simulation output.
+func suggestedGasWanted(output string) (uint64, bool) {
+	match := suggestedGasPattern.FindStringSubmatch(output)
+	if len(match) != 2 {
+		return 0, false
+	}
+	value, err := strconv.ParseUint(match[1], 10, 64)
+	if err != nil || value == 0 {
+		return 0, false
+	}
+	return value, true
+}
+
+// gasWithMargin rounds up 30% above the simulation recommendation.
+func gasWithMargin(suggested uint64) uint64 {
+	return (suggested*130 + 99) / 100
+}
+
+// simulateGasWanted runs a no-broadcast simulation and returns 30%-buffered gas,
+// or the conservative fallback when simulation fails or its output is unparseable.
+func simulateGasWanted(ctx context.Context, binary string, baseArgs []string, chainID, rpc, keyName, keyHome string) uint64 {
+	simulationArgs := append(append([]string{}, baseArgs...),
+		"-gas-fee", "4000ugnot", "-gas-wanted", "10000000",
+		"-chainid", chainID, "-remote", rpc, "-simulate", "only",
+		"-insecure-password-stdin", keyName, "--home", keyHome)
+	out, err := command(ctx, binary, strings.NewReader("\n"), simulationArgs...)
+	if err != nil {
+		log.Printf("gas simulation failed; using fallback gas-wanted=10000000: %s", strings.TrimSpace(out))
+		return 10000000
+	}
+	suggested, ok := suggestedGasWanted(out)
+	if !ok {
+		log.Printf("could not parse gas recommendation; using fallback gas-wanted=10000000")
+		return 10000000
+	}
+	gas := gasWithMargin(suggested)
+	log.Printf("simulated suggested gas-wanted=%d; submitting with 30%% margin=%d", suggested, gas)
+	return gas
 }
 
 func main() {
@@ -101,12 +143,14 @@ func run(parent context.Context) error {
 	var failures []error
 	for _, call := range calls {
 		log.Printf("ringing bell %s by calling %s.%s", call.ID, call.Target, call.Action)
+		baseArgs := []string{"maketx", "call", "-pkgpath", call.Target, "-func", call.Action}
+		gasWanted := simulateGasWanted(ctx, binary, baseArgs, chainID, rpc, "bellringer-keeper", keyHome)
 		out, err := command(ctx, binary, strings.NewReader("\n"),
 			"maketx", "call",
 			"-pkgpath", call.Target,
 			"-func", call.Action,
 			"-gas-fee", "4000ugnot",
-			"-gas-wanted", "3000000",
+			"-gas-wanted", fmt.Sprintf("%d", gasWanted),
 			"-chainid", chainID,
 			"-remote", rpc,
 			"-broadcast",
