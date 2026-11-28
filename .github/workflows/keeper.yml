@@ -81,7 +81,7 @@ jobs:
               fi
 
               if [[ "$attempt" -le 3 ]]; then
-                delay="${delays[$$((attempt - 1))]}"
+                delay="${delays[$((attempt - 1))]}"
                 echo "Install attempt $attempt failed; retrying in $delay seconds."
                 sleep "$delay"
               fi
