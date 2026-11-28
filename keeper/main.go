@@ -239,7 +239,7 @@ func commandCombined(ctx context.Context, binary string, stdin io.Reader, args .
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	err := cmd.Run()
-	return stdout.String() + stderr.String(), err
+	return stdout.String() + "\n" + stderr.String(), err
 }
 
 func command(ctx context.Context, binary string, stdin io.Reader, args ...string) (string, error) {
