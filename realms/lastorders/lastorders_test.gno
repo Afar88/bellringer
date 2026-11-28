@@ -3,7 +3,6 @@ package lastorders
 import (
 	"chain"
 	"chain/banker"
-	"chain/runtime"
 	"os"
 	"testing"
 	"time"
@@ -79,5 +78,4 @@ func TestRaffleCloseMovesTicketPotAndKeeperTip(cur realm, t *testing.T) {
 	if bell.Status != "Rung" || bell.Ringer != keeper {
 		t.Fatalf("unexpected Bellringer settlement: status=%q ringer=%q", bell.Status, bell.Ringer)
 	}
-	_ = runtime.ChainHeight() // assert the demo selection uses the current test chain height.
 }
