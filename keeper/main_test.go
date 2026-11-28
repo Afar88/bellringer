@@ -77,3 +77,14 @@ func TestParseAminoQueueSupportsBareArray(t *testing.T) {
 		t.Fatalf("unexpected decoded queue: %#v", got)
 	}
 }
+
+func TestExtractTxHash(t *testing.T) {
+	want := "krIPGMvjzkSXndiLM2hC2Qad0sLDcw/HSGClk8Kwjmo="
+	got := extractTxHash("INFO:\nTX HASH:    " + want + "\n")
+	if got != want {
+		t.Fatalf("extractTxHash() = %q, want %q", got, want)
+	}
+	if got := extractTxHash("INFO:\nOK!\n"); got != "" {
+		t.Fatalf("extractTxHash() without a receipt hash = %q, want empty", got)
+	}
+}
