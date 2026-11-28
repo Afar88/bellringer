@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 5
     env:
       KEEPER_MNEMONIC: ${{ secrets.KEEPER_MNEMONIC }}
-      BELLRINGER_PATH: gno.land/r/demo/bellringer
+      BELLRINGER_PATH: ${{ vars.BELLRINGER_PATH }}
       GNOLAND_CHAIN_ID: onyx-1
       GNOLAND_RPC: https://rpc.onyx.testnets.gno.land:443
     steps:
@@ -29,7 +29,7 @@ jobs:
       - name: Install gnokey
         shell: bash
         run: |
-          curl -fsSL https://raw.githubusercontent.com/gnolang/gno/master/misc/install.sh | sh
+          curl -fsSL https://raw.githubusercontent.com/gnolang/gno/master/misc/install.sh | sh -s -- --version v1.8.0
           echo "$HOME/.gno/bin" >> "$GITHUB_PATH"
       - name: Ring due bells
         run: cd keeper && go run .
