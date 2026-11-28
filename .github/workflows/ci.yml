@@ -24,7 +24,7 @@ jobs:
       - name: Install Gno tools
         shell: bash
         run: |
-          curl -fsSL https://raw.githubusercontent.com/gnolang/gno/master/misc/install.sh | sh
+          curl -fsSL https://raw.githubusercontent.com/gnolang/gno/master/misc/install.sh | sh -s -- --version v1.8.0
           echo "$HOME/.gno/bin" >> "$GITHUB_PATH"
           echo "GNOROOT=$GITHUB_WORKSPACE/_gnolang/gno" >> "$GITHUB_ENV"
       - name: Format, lint, and test each realm
