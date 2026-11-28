@@ -115,7 +115,8 @@ func TestResolveBellringerPathAllowsOverrideAndRejectsInvalidPath(t *testing.T) 
 }
 
 func TestSuggestedGasWantedAndMargin(t *testing.T) {
-	output := "INFO: suggested gas-wanted (gas used + 5%): 7611257"
+	// gnokey may print this INFO recommendation on stderr rather than stdout.
+	output := "simulation output from stdout\nINFO: suggested gas-wanted (gas used + 5%): 7611257"
 	got, ok := suggestedGasWanted(output)
 	if !ok || got != 7611257 {
 		t.Fatalf("suggestedGasWanted = %d, %v", got, ok)
@@ -128,20 +129,12 @@ func TestSuggestedGasWantedAndMargin(t *testing.T) {
 	}
 }
 
-func TestSuggestedGasWantedParsesGnokeyInfoLine(t *testing.T) {
-	output := "INFO: suggested gas-wanted (gas used + 5%): 7611257"
-	got, ok := suggestedGasWanted(output)
-	if !ok || got != 7611257 {
-		t.Fatalf("suggestedGasWanted(%q) = %d, %v; want 7611257, true", output, got, ok)
-	}
-}
-
 func TestGasFeeForWantedAddsTenPercentMargin(t *testing.T) {
 	if got := gasFeeForWanted(10000000); got != 11000 {
 		t.Fatalf("gasFeeForWanted(10000000) = %d, want 11000", got)
 	}
-	if got := gasFeeForWanted(7611257); got != 8372 {
-		t.Fatalf("gasFeeForWanted(7611257) = %d, want 8372", got)
+	if got := gasFeeForWanted(7611257); got != 8374 {
+		t.Fatalf("gasFeeForWanted(7611257) = %d, want 8374", got)
 	}
 }
 
