@@ -77,6 +77,13 @@ func CreateRaffleIn(cur realm, label string, closesInSeconds int64) string {
 // BuyTicket requires exactly 10000ugnot (0.01 GNOT) and records the original signer.
 func BuyTicket(cur realm, bellID string) {
 	runtime.AssertOriginCall()
+	if !cur.Previous().IsUserCall() {
+		panic("BuyTicket must be called directly by a user")
+	}
+	buyTicket(cur, bellID)
+}
+
+func buyTicket(cur realm, bellID string) {
 	if raffle.Status != "Open" || raffle.BellID != bellID {
 		panic("raffle is not open")
 	}
@@ -94,9 +101,14 @@ func BuyTicket(cur realm, bellID string) {
 
 // Close is the public no-argument action called by the keeper after the deadline.
 func Close(cur realm) {
+	runtime.AssertOriginCall()
 	if !cur.Previous().IsUserCall() {
 		panic("Close must be triggered by a user/keeper transaction")
 	}
+	closeRaffle(cur)
+}
+
+func closeRaffle(cur realm) {
 	if raffle.Status != "Open" {
 		panic("no open raffle")
 	}

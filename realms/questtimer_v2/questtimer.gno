@@ -76,6 +76,13 @@ func PostQuestIn(cur realm, title string, deadlineDelaySeconds int64, reward int
 // The original poster receives the keeper tip back from Bellringer.
 func Complete(cur realm) {
 	runtime.AssertOriginCall()
+	if !cur.Previous().IsUserCall() {
+		panic("Complete must be called directly by a user")
+	}
+	completeQuest(cur)
+}
+
+func completeQuest(cur realm) {
 	if quest.Status != "Open" || !canCompleteQuest(quest.Status, quest.Deadline, time.Now()) {
 		panic("quest is not open or its deadline has passed")
 	}
@@ -90,9 +97,14 @@ func Complete(cur realm) {
 
 // Expire is the public target action. It rings Bellringer, then refunds the poster.
 func Expire(cur realm) {
+	runtime.AssertOriginCall()
 	if !cur.Previous().IsUserCall() {
 		panic("Expire must be triggered by a keeper/user transaction")
 	}
+	expireQuest(cur)
+}
+
+func expireQuest(cur realm) {
 	if quest.Status != "Open" || !canExpireQuest(quest.Status, quest.Deadline, time.Now()) {
 		panic("quest is not due or is already settled")
 	}
