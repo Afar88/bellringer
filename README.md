@@ -56,7 +56,7 @@ You can deploy all three realms from GitHub Actions without installing `gnokey` 
 2. Open **Actions → Deploy Bellringer to Onyx → Run workflow**. Choose `address` and run it. The output shows only the recovered `g1` address and its Onyx balance.
 3. Fund that address with test GNOT at the [official faucet](https://faucet.gno.land).
 4. Run **Deploy Bellringer to Onyx** again with `step=deploy`. It configures the address namespace and deploys Bellringer, Last Orders v2, and Quest Timer v2 in dependency order. Already-live packages are skipped. The run prints transaction hashes and gnoweb links for submitted packages.
-5. In **Settings → Secrets and variables → Actions → Variables**, add `BELLRINGER_PATH` with the exact value printed at the end of the deployment run: `gno.land/r/<your-g1-address>/bellringer`.
+5. The keeper already defaults to this deployment's Bellringer path. Keep your existing `BELLRINGER_PATH` variable unchanged; only set or change it when deploying under a different namespace.
 6. Open **Actions → Bellringer keeper → Run workflow** to test the keeper. It will also run every five minutes. By default it uses `GNO_MNEMONIC`; set `KEEPER_MNEMONIC` only when you want a separate keeper wallet to override it.
 
 The deployment and keeper use the same wallet by default. Bellringer remains at its existing deployed path; only the raffle and quest realms use new versioned paths. Keep `GNO_MNEMONIC` private, do not paste it into an issue or workflow input, and fund the address shown by the `address` run before deploying.
@@ -151,8 +151,11 @@ export GNO_RPC=https://rpc.onyx.testnets.gno.land:443
 export GNO_KEY=your-key-name
 
 gnokey maketx addpkg -pkgpath "gno.land/r/<your-g1-address>/bellringer" -pkgdir ./realms/bellringer -gas-fee 8000ugnot -gas-wanted 8000000 -chainid "$GNO_CHAIN_ID" -remote "$GNO_RPC" "$GNO_KEY"
-gnokey maketx addpkg -pkgpath "gno.land/r/<your-g1-address>/lastorders" -pkgdir ./realms/lastorders_v2 -gas-fee 8000ugnot -gas-wanted 8000000 -chainid "$GNO_CHAIN_ID" -remote "$GNO_RPC" "$GNO_KEY"
-gnokey maketx addpkg -pkgpath "gno.land/r/<your-g1-address>/questtimer" -pkgdir ./realms/questtimer_v2 -gas-fee 8000ugnot -gas-wanted 8000000 -chainid "$GNO_CHAIN_ID" -remote "$GNO_RPC" "$GNO_KEY"
+# Bellringer is already live at the existing path for this demo address; deploy it only for a new namespace.
+# gnokey maketx addpkg -pkgpath "gno.land/r/<your-g1-address>/bellringer" -pkgdir ./realms/bellringer -gas-fee 8000ugnot -gas-wanted 8000000 -chainid "$GNO_CHAIN_ID" -remote "$GNO_RPC" "$GNO_KEY"
+
+gnokey maketx addpkg -pkgpath "gno.land/r/<your-g1-address>/lastorders_v2" -pkgdir ./realms/lastorders_v2 -gas-fee 8000ugnot -gas-wanted 8000000 -chainid "$GNO_CHAIN_ID" -remote "$GNO_RPC" "$GNO_KEY"
+gnokey maketx addpkg -pkgpath "gno.land/r/<your-g1-address>/questtimer_v2" -pkgdir ./realms/questtimer_v2 -gas-fee 8000ugnot -gas-wanted 8000000 -chainid "$GNO_CHAIN_ID" -remote "$GNO_RPC" "$GNO_KEY"
 ~~~
 
 Wait for each package to be enabled before deploying the next one. The deployment wallet pays gas and storage deposits for all three packages. Storage deposit requirements vary with compiled package size and current chain parameters; keep extra faucet funds available.
@@ -193,7 +196,4 @@ Gno's unit-test VM is mocked and in-memory. These tests cover the realm transiti
 
 ## Additional integration coverage
 
-The **Demo** workflow covers raffle creation, ticket purchase, quest posting, keeper-triggered rings, raffle settlement, and quest expiry/refund on Onyx. Remaining manual coverage:
-
-- [ ] Direct Bellringer Schedule and Cancel, including the tip refund.
-- [ ] Quest completion before the deadline, including the keeper-tip refund.
+The Gno integration tests exercise direct Schedule and Cancel, CreateRaffleIn, BuyTicket, Close, PostQuestIn, Complete, and Expire calls, including keeper tip payouts/refunds and Bellringer cross-realm authorization. The **Demo** workflow provides the corresponding signed Onyx transaction walkthrough for raffle creation, ticket purchase, quest posting, keeper-triggered rings, raffle settlement, and quest expiry/refund.
