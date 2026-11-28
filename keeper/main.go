@@ -32,12 +32,17 @@ type BellCall struct {
 	Action string
 }
 
-// gnokey's vm/qeval_json response is an array of typed values. encoding/json
-// matches the exported Go field names to JSON's case-insensitive keys.
+// gnokey's vm/qeval_json response contains typed Amino values. The current
+// response wraps them in a "results" object, while older versions may return
+// the values as a bare array.
 type aminoValue struct {
 	V struct {
-		Value string
-	}
+		Value string `json:"value"`
+	} `json:"V"`
+}
+
+type aminoQueueResponse struct {
+	Results []aminoValue `json:"results"`
 }
 
 func main() {
@@ -91,7 +96,7 @@ func run(parent context.Context) error {
 		return fmt.Errorf("decode due bells: %w", err)
 	}
 	if len(calls) == 0 {
-		log.Print("no due bells")
+		log.Print("No due bells")
 		return nil
 	}
 
@@ -151,22 +156,50 @@ func command(ctx context.Context, binary string, stdin io.Reader, args ...string
 }
 
 func parseAminoQueue(output string) ([]BellCall, error) {
-	idx := strings.Index(output, "data:")
-	if idx < 0 {
+	// gnokey prints metadata (including "height:") before the data field.
+	// Discard those lines and the "data:" label before decoding JSON.
+	lines := strings.Split(output, "\n")
+	payloadLines := make([]string, 0, len(lines))
+	foundData := false
+	for _, line := range lines {
+		line = strings.TrimSpace(strings.TrimSuffix(line, "\r"))
+		if !foundData {
+			if !strings.HasPrefix(line, "data:") {
+				continue
+			}
+			foundData = true
+			payloadLines = append(payloadLines, strings.TrimSpace(strings.TrimPrefix(line, "data:")))
+			continue
+		}
+		payloadLines = append(payloadLines, line)
+	}
+	if !foundData {
 		return nil, errors.New("gnokey response has no data field")
 	}
-	payload := strings.TrimSpace(output[idx+len("data:"):])
+
+	payload := strings.TrimSpace(strings.Join(payloadLines, "\n"))
 	if payload == "" || payload == "null" {
 		return nil, nil
 	}
-	values := []aminoValue{}
-	if err := json.Unmarshal([]byte(payload), &values); err != nil {
-		return nil, fmt.Errorf("parse Amino JSON: %w", err)
+
+	var results []aminoValue
+	if strings.HasPrefix(payload, "[") {
+		// Keep compatibility with gnokey responses that return a bare array.
+		if err := json.Unmarshal([]byte(payload), &results); err != nil {
+			return nil, fmt.Errorf("parse Amino JSON: %w", err)
+		}
+	} else {
+		var response aminoQueueResponse
+		if err := json.Unmarshal([]byte(payload), &response); err != nil {
+			return nil, fmt.Errorf("parse Amino JSON: %w", err)
+		}
+		results = response.Results
 	}
-	if len(values) == 0 || values[0].V.Value == "" {
+
+	if len(results) == 0 || results[0].V.Value == "" {
 		return nil, nil
 	}
-	return parseQueue(values[0].V.Value)
+	return parseQueue(results[0].V.Value)
 }
 
 func parseQueue(queue string) ([]BellCall, error) {
