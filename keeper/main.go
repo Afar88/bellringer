@@ -47,7 +47,7 @@ func main() {
 }
 
 func run(parent context.Context) error {
-	mnemonic := strings.TrimSpace(os.Getenv("KEEPER_MNEMONIC"))
+	mnemonic := normalizeMnemonic(os.Getenv("KEEPER_MNEMONIC"))
 	if mnemonic == "" {
 		return errors.New("KEEPER_MNEMONIC is required")
 	}
@@ -73,7 +73,7 @@ func run(parent context.Context) error {
 
 	// Feed the mnemonic through stdin, never through command arguments or logs.
 	// The temporary keybase is private and deleted as soon as this poll ends.
-	addInput := "\n\n" + mnemonic + "\n"
+	addInput := recoveryInput(mnemonic)
 	if out, err := command(ctx, binary, strings.NewReader(addInput),
 		"add", "--recover", "bellringer-keeper", "--home", keyHome,
 		"-insecure-password-stdin", "-quiet"); err != nil {
@@ -115,6 +115,15 @@ func run(parent context.Context) error {
 		log.Printf("bell %s transaction submitted", call.ID)
 	}
 	return errors.Join(failures...)
+}
+
+func normalizeMnemonic(value string) string {
+	return strings.Join(strings.Fields(value), " ")
+}
+
+// gnokey v1.8.0 prompts for the mnemonic before two password entries.
+func recoveryInput(mnemonic string) string {
+	return normalizeMnemonic(mnemonic) + "\n\n\n"
 }
 
 func envOr(key, fallback string) string {
