@@ -22,8 +22,8 @@ jobs:
       GNOKEY: /home/runner/.gno/bin/gnokey
       DEMO_ADDRESS: g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e
       BELLRINGER_PATH: gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer
-      LASTORDERS_PATH: gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders
-      QUESTTIMER_PATH: gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer
+      LASTORDERS_PATH: gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v2
+      QUESTTIMER_PATH: gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v2
       DEMO_KEY_NAME: bellringer-demo
     steps:
       - uses: actions/checkout@v4
@@ -147,6 +147,33 @@ jobs:
           printf 'Demo signer: %s\n' "$ADDRESS"
           echo "The recovered signer matches the deployed Onyx realms."
 
+      - name: Verify versioned demo realms are live
+        shell: bash
+        run: |
+          set -euo pipefail
+          package_status() {
+            local path="$1"
+            local response status
+            response="$("$GNOKEY" query vm/qpkgmeta_json --data "$path" -remote "$GNOLAND_RPC" 2>/dev/null)" || {
+              echo "query-error"
+              return 0
+            }
+            status="$(printf '%s\\n' "$response" | sed -nE 's/.*"status"[[:space:]]*:[[:space:]]*"([^"]+)".*/\\1/p' | head -n 1)"
+            if [[ -z "$status" ]]; then
+              echo "unknown"
+            else
+              printf '%s' "$status" | tr '[:upper:]' '[:lower:]'
+            fi
+          }
+          for path in "$BELLRINGER_PATH" "$LASTORDERS_PATH" "$QUESTTIMER_PATH"; do
+            status="$(package_status "$path")"
+            if [[ "$status" != "live" ]]; then
+              echo "::error::Required demo realm $path is not live (status: $status). Run Deploy Bellringer to Onyx with step=deploy first."
+              exit 1
+            fi
+            printf 'Verified live package: %s\\n' "$path"
+          done
+
       - name: Create raffle, buy ticket, and post quest
         shell: bash
         run: |
@@ -249,8 +276,8 @@ jobs:
           {
             echo "### gnoweb links"
             echo "- Bell Tower: https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/bellringer"
-            echo "- Last Orders Raffle: https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/lastorders"
-            echo "- Quest Timer: https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/questtimer"
+            echo "- Last Orders Raffle: https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/lastorders_v2"
+            echo "- Quest Timer: https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/questtimer_v2"
             echo "- Raffle bell ID: $RAFFLE_BELL_ID"
             echo "- Quest bell ID: $QUEST_BELL_ID"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -335,8 +362,8 @@ jobs:
             echo ""
             echo "### gnoweb links"
             echo "- [Bell Tower](https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/bellringer)"
-            echo "- [Last Orders Raffle](https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/lastorders)"
-            echo "- [Quest Timer](https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/questtimer)"
+            echo "- [Last Orders Raffle](https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/lastorders_v2)"
+            echo "- [Quest Timer](https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/questtimer_v2)"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Remove temporary keybase
