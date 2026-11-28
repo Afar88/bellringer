@@ -119,9 +119,27 @@ func run(parent context.Context) error {
 			failures = append(failures, fmt.Errorf("bell %s: %w: %s", call.ID, err, strings.TrimSpace(out)))
 			continue
 		}
-		log.Printf("bell %s transaction submitted", call.ID)
+		txHash := extractTxHash(out)
+		if txHash == "" {
+			failures = append(failures, fmt.Errorf("bell %s: transaction output contained no TX HASH", call.ID))
+			continue
+		}
+		log.Printf("bell %s TX HASH: %s", call.ID, txHash)
 	}
 	return errors.Join(failures...)
+}
+
+func extractTxHash(output string) string {
+	for _, line := range strings.Split(output, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "TX HASH:") {
+			fields := strings.Fields(strings.TrimPrefix(line, "TX HASH:"))
+			if len(fields) > 0 {
+				return fields[0]
+			}
+		}
+	}
+	return ""
 }
 
 func normalizeMnemonic(value string) string {

@@ -1,0 +1,348 @@
+name: Demo
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Serialize with the scheduled keeper so it cannot race the demo's keeper run.
+concurrency:
+  group: bellringer-keeper
+  cancel-in-progress: false
+
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GNO_MNEMONIC: ${{ secrets.GNO_MNEMONIC }}
+      GNOLAND_CHAIN_ID: onyx-1
+      GNOLAND_RPC: https://rpc.onyx.testnets.gno.land:443
+      GNOKEY: /home/runner/.gno/bin/gnokey
+      DEMO_ADDRESS: g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e
+      BELLRINGER_PATH: gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer
+      LASTORDERS_PATH: gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders
+      QUESTTIMER_PATH: gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer
+      DEMO_KEY_NAME: bellringer-demo
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+
+      - name: Cache Gno v1.8.0 toolchain
+        uses: actions/cache@v4
+        with:
+          path: ~/.gno/bin
+          key: gno-v1.8.0-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Install Gno v1.8.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+
+          GNOKEY="$HOME/.gno/bin/gnokey"
+          EXPECTED_VERSION="v1.8.0"
+          RELEASE_URL="https://github.com/gnolang/gno/releases/download/v1.8.0/gnokey_linux_amd64"
+          EXPECTED_SHA256="e4134be62c6f57212ca4817d8f591fd489081fb52bc9391a91f6e73cbc33c9eb"
+          mkdir -p "$HOME/.gno/bin"
+
+          if [[ -x "$GNOKEY" ]] && "$GNOKEY" version 2>&1 | grep -Fq "$EXPECTED_VERSION"; then
+            echo "Found cached gnokey $EXPECTED_VERSION; skipping download."
+          else
+            TEMP_BINARY="$(mktemp)"
+            INSTALL_LOG="$(mktemp)"
+            trap 'rm -f "$TEMP_BINARY" "$INSTALL_LOG"' EXIT
+            installed=false
+            delays=(5 15 30)
+
+            for attempt in 1 2 3 4; do
+              : > "$INSTALL_LOG"
+              rm -f "$TEMP_BINARY"
+              echo "Installing gnokey $EXPECTED_VERSION (attempt $attempt/4)..."
+
+              if curl --fail --location --silent --show-error \
+                --connect-timeout 20 --max-time 300 \
+                "$RELEASE_URL" --output "$TEMP_BINARY" >>"$INSTALL_LOG" 2>&1; then
+                if printf '%s  %s\n' "$EXPECTED_SHA256" "$TEMP_BINARY" | sha256sum --check --status; then
+                  chmod 0755 "$TEMP_BINARY"
+                  if version_output="$("$TEMP_BINARY" version 2>&1)" && [[ "$version_output" == *"$EXPECTED_VERSION"* ]]; then
+                    mv -f "$TEMP_BINARY" "$GNOKEY"
+                    installed=true
+                    break
+                  else
+                    printf '%s\n' "$version_output" >> "$INSTALL_LOG"
+                  fi
+                else
+                  echo "Downloaded gnokey failed SHA-256 verification." >> "$INSTALL_LOG"
+                fi
+              fi
+
+              if [[ "$attempt" -le 3 ]]; then
+                delay="${delays[$((attempt - 1))]}"
+                echo "Install attempt $attempt failed; retrying in $delay seconds."
+                sleep "$delay"
+              fi
+            done
+
+            if [[ "$installed" != true ]]; then
+              echo "::error::Could not install the pinned Gno $EXPECTED_VERSION toolchain after 4 attempts."
+              tail -n 30 "$INSTALL_LOG"
+              exit 1
+            fi
+          fi
+
+          echo "$HOME/.gno/bin" >> "$GITHUB_PATH"
+          printf 'Using Gno toolchain: %s\n' "$("$GNOKEY" version 2>&1)"
+
+      - name: Recover the deployed demo wallet
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+
+          if [[ -z "${GNO_MNEMONIC:-}" ]]; then
+            echo "::error::Add the repository Actions secret GNO_MNEMONIC first."
+            exit 1
+          fi
+
+          GNO_MNEMONIC="$(printf '%s' "$GNO_MNEMONIC" | tr '\r\n' '  ' | sed -E 's/[[:space:]]+/ /g; s/^ //; s/ $//')"
+          if [[ -z "$GNO_MNEMONIC" ]]; then
+            echo "::error::GNO_MNEMONIC is empty after whitespace normalization."
+            exit 1
+          fi
+
+          # Match deploy.yml: mask the normalized secret and pipe it to stdin.
+          printf '::add-mask::%s\n' "$GNO_MNEMONIC"
+          printf 'KEEPER_MNEMONIC=%s\n' "$GNO_MNEMONIC" >> "$GITHUB_ENV"
+
+          # Keep this private keybase across steps; remove it at the end of the job.
+          KEY_HOME="$RUNNER_TEMP/bellringer-demo-keybase"
+          rm -rf "$KEY_HOME"
+          mkdir -p "$KEY_HOME"
+          umask 077
+          printf 'DEMO_KEY_HOME=%s\n' "$KEY_HOME" >> "$GITHUB_ENV"
+
+          if RECOVERY_OUTPUT="$(printf '%s\n\n\n' "$GNO_MNEMONIC" | "$GNOKEY" add --recover "$DEMO_KEY_NAME" --home "$KEY_HOME" -insecure-password-stdin -quiet 2>&1)"; then
+            :
+          else
+            RECOVERY_STATUS=$?
+            printf '%s\n' "$RECOVERY_OUTPUT" >&2
+            echo "::error::Wallet recovery failed (gnokey exit code $RECOVERY_STATUS)."
+            exit "$RECOVERY_STATUS"
+          fi
+          unset RECOVERY_OUTPUT
+          unset GNO_MNEMONIC
+
+          KEY_LIST="$("$GNOKEY" list --home "$KEY_HOME" 2>/dev/null)"
+          ADDRESS="$(printf '%s\n' "$KEY_LIST" | awk -v key="$DEMO_KEY_NAME" '$0 ~ key { for (i = 1; i <= NF; i++) if ($i == "addr:") { print $(i + 1); exit } }')"
+          if [[ "$ADDRESS" != "$DEMO_ADDRESS" ]]; then
+            echo "::error::Recovered wallet address does not match the deployed demo namespace."
+            exit 1
+          fi
+
+          printf 'Demo signer: %s\n' "$ADDRESS"
+          echo "The recovered signer matches the deployed Onyx realms."
+
+      - name: Create raffle, buy ticket, and post quest
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+          KEY_HOME="$DEMO_KEY_HOME"
+          umask 077
+
+          CALL_RESULT=""
+          CALL_HASH=""
+          call_realm() {
+            local label="$1"
+            local package="$2"
+            local function="$3"
+            local send_amount="$4"
+            shift 4
+
+            local -a command_args
+            command_args=(maketx call -pkgpath "$package" -func "$function" -send "$send_amount")
+            local argument
+            for argument in "$@"; do
+              command_args+=(-args "$argument")
+            done
+            command_args+=(
+              -gas-fee 4000ugnot
+              -gas-wanted 3000000
+              -chainid "$GNOLAND_CHAIN_ID"
+              -remote "$GNOLAND_RPC"
+              -broadcast
+              -insecure-password-stdin
+              "$DEMO_KEY_NAME"
+              --home "$KEY_HOME"
+            )
+
+            local output
+            if output="$(printf '\n' | "$GNOKEY" "${command_args[@]}" 2>&1)"; then
+              :
+            else
+              local command_status=$?
+              printf '%s\n' "$output" >&2
+              echo "::error::$label failed (gnokey exit code $command_status)."
+              exit "$command_status"
+            fi
+
+            CALL_HASH="$(printf '%s\n' "$output" | sed -nE 's/^[[:space:]]*TX HASH:[[:space:]]*([^[:space:]]+).*$/\1/p' | tail -n 1)"
+            if [[ -z "$CALL_HASH" ]]; then
+              printf '%s\n' "$output" >&2
+              echo "::error::$label returned no recognizable transaction hash."
+              exit 1
+            fi
+
+            CALL_RESULT="$(printf '%s\n' "$output" | sed -nE 's/^\((.*) string\)$/\1/p' | head -n 1 | tr -d '"')"
+            printf '%s TX HASH: %s\n' "$label" "$CALL_HASH"
+            printf -- '- **%s:** %s\n' "$label" "$CALL_HASH" >> "$GITHUB_STEP_SUMMARY"
+          }
+
+          query_string() {
+            local expression="$1"
+            local response payload value
+            response="$("$GNOKEY" query vm/qeval_json --data "$expression" -remote "$GNOLAND_RPC" 2>&1)" || {
+              printf '%s\n' "$response" >&2
+              echo "::error::Could not query Onyx expression: $expression"
+              return 1
+            }
+            payload="$(printf '%s\n' "$response" | awk '
+              /^data:/ { sub(/^data:[[:space:]]*/, ""); print; found=1; next }
+              found { print }
+            ')"
+            value="$(jq -er '.results[0].V.value' <<< "$payload")" || {
+              printf 'Unexpected qeval_json response for %s:\n%s\n' "$expression" "$response" >&2
+              return 1
+            }
+            printf '%s' "$value"
+          }
+
+          call_realm "Raffle creation" "$LASTORDERS_PATH" CreateRaffleIn 5000ugnot "Bellringer judge demo" "180"
+          RAFFLE_BELL_ID="$CALL_RESULT"
+          if [[ -z "$RAFFLE_BELL_ID" ]]; then
+            RAFFLE_BELL_ID="$(query_string "$LASTORDERS_PATH.GetRaffle().BellID")"
+          fi
+          if [[ -z "$RAFFLE_BELL_ID" ]]; then
+            echo "::error::Could not read the raffle bell ID."
+            exit 1
+          fi
+          printf 'Raffle bell ID: %s\n' "$RAFFLE_BELL_ID"
+
+          call_realm "Raffle ticket purchase" "$LASTORDERS_PATH" BuyTicket 10000ugnot "$RAFFLE_BELL_ID"
+
+          call_realm "Quest posting" "$QUESTTIMER_PATH" PostQuestIn 6000ugnot "Bellringer judge demo quest" "180" "1000"
+          QUEST_BELL_ID="$CALL_RESULT"
+          if [[ -z "$QUEST_BELL_ID" ]]; then
+            QUEST_BELL_ID="$(query_string "$QUESTTIMER_PATH.GetQuest().BellID")"
+          fi
+          if [[ -z "$QUEST_BELL_ID" ]]; then
+            echo "::error::Could not read the quest bell ID."
+            exit 1
+          fi
+          printf 'Quest bell ID: %s\n' "$QUEST_BELL_ID"
+
+          {
+            echo "### gnoweb links"
+            echo "- Bell Tower: https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/bellringer"
+            echo "- Last Orders Raffle: https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/lastorders"
+            echo "- Quest Timer: https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/questtimer"
+            echo "- Raffle bell ID: $RAFFLE_BELL_ID"
+            echo "- Quest bell ID: $QUEST_BELL_ID"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "Waiting 240 seconds for the three-minute deadlines..."
+          sleep 240
+
+      - name: Run keeper once and verify both bells
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+          export BELLRINGER_PATH GNOLAND_CHAIN_ID GNOLAND_RPC GNOKEY
+          query_string() {
+            local expression="$1"
+            local response payload value
+            response="$("$GNOKEY" query vm/qeval_json --data "$expression" -remote "$GNOLAND_RPC" 2>&1)" || {
+              printf '%s\n' "$response" >&2
+              echo "::error::Could not query Onyx expression: $expression"
+              return 1
+            }
+            payload="$(printf '%s\n' "$response" | awk '
+              /^data:/ { sub(/^data:[[:space:]]*/, ""); print; found=1; next }
+              found { print }
+            ')"
+            value="$(jq -er '.results[0].V.value' <<< "$payload")" || {
+              printf 'Unexpected qeval_json response for %s:\n%s\n' "$expression" "$response" >&2
+              return 1
+            }
+            printf '%s' "$value"
+          }
+
+          # Do not let this demo run trigger unrelated jobs already sitting in the queue.
+          DUE_QUEUE="$(query_string "$BELLRINGER_PATH.DueBellQueue(100)")"
+          raffle_due=false
+          quest_due=false
+          while IFS='|' read -r due_id due_target due_action; do
+            [[ -z "$due_id" ]] && continue
+            case "$due_id|$due_target|$due_action" in
+              "$RAFFLE_BELL_ID|$LASTORDERS_PATH|Close") raffle_due=true ;;
+              "$QUEST_BELL_ID|$QUESTTIMER_PATH|Expire") quest_due=true ;;
+              *)
+                echo "::error::Unexpected due bell in the keeper queue: $due_id|$due_target|$due_action"
+                exit 1
+                ;;
+            esac
+          done <<< "$DUE_QUEUE"
+          if [[ "$raffle_due" != true || "$quest_due" != true ]]; then
+            echo "::error::Expected both demo bells to be due before running the keeper."
+            printf 'Current due queue:\n%s\n' "$DUE_QUEUE" >&2
+            exit 1
+          fi
+
+          echo "### Keeper transaction receipts" >> "$GITHUB_STEP_SUMMARY"
+          (cd keeper && go run .) 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+
+          RAFFLE_BELL_STATUS="$(query_string "$BELLRINGER_PATH.GetBell(\"$RAFFLE_BELL_ID\").Status")"
+          QUEST_BELL_STATUS="$(query_string "$BELLRINGER_PATH.GetBell(\"$QUEST_BELL_ID\").Status")"
+          RAFFLE_STATUS="$(query_string "$LASTORDERS_PATH.GetRaffle().Status")"
+          QUEST_STATUS="$(query_string "$QUESTTIMER_PATH.GetQuest().Status")"
+
+          printf 'Raffle bell %s: %s\n' "$RAFFLE_BELL_ID" "$RAFFLE_BELL_STATUS"
+          printf 'Quest bell %s: %s\n' "$QUEST_BELL_ID" "$QUEST_BELL_STATUS"
+          printf 'Raffle state: %s\n' "$RAFFLE_STATUS"
+          printf 'Quest state: %s\n' "$QUEST_STATUS"
+
+          if [[ "$RAFFLE_BELL_STATUS" != "Rung" || "$QUEST_BELL_STATUS" != "Rung" ]]; then
+            echo "::error::Both Bell Tower records must be Rung before the demo can pass."
+            exit 1
+          fi
+          if [[ "$RAFFLE_STATUS" != "Closed" || "$QUEST_STATUS" != "Expired" ]]; then
+            echo "::error::Expected raffle Closed and quest Expired after keeper execution."
+            exit 1
+          fi
+
+          {
+            echo "### Verified Onyx demo"
+            echo "- Raffle bell $RAFFLE_BELL_ID: Rung"
+            echo "- Quest bell $QUEST_BELL_ID: Rung"
+            echo "- Raffle: Closed"
+            echo "- Quest: Expired"
+            echo ""
+            echo "### gnoweb links"
+            echo "- [Bell Tower](https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/bellringer)"
+            echo "- [Last Orders Raffle](https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/lastorders)"
+            echo "- [Quest Timer](https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/questtimer)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove temporary keybase
+        if: always()
+        shell: bash
+        run: |
+          if [[ -n "${DEMO_KEY_HOME:-}" ]]; then
+            rm -rf "$DEMO_KEY_HOME"
+          fi
