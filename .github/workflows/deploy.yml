@@ -250,7 +250,7 @@ jobs:
             # Estimate each package against the current Onyx state first. The
             # INFO line includes a 5%-margin gas-wanted and a current-price fee.
             # A 50M simulation ceiling leaves room for larger realm deployments.
-            if simulation_output="$(printf '\\n' | "$GNOKEY" maketx addpkg \
+            if simulation_output="$(printf '\n' | "$GNOKEY" maketx addpkg \
               -pkgpath "$path" \
               -pkgdir "./realms/$name" \
               -gas-fee 50000ugnot \
@@ -261,9 +261,9 @@ jobs:
               -broadcast \
               -insecure-password-stdin \
               "$DEPLOY_KEY_NAME" --home "$KEY_HOME" 2>&1)"; then
-              printf 'Gas simulation for %s:\\n%s\\n' "$path" "$simulation_output"
-              suggested_gas="$(printf '%s\\n' "$simulation_output" | sed -nE 's/.*suggested, with 5% margin: ([0-9]+).*/\\1/p' | tail -n 1)"
-              suggested_fee="$(printf '%s\\n' "$simulation_output" | sed -nE 's/.*gas fee: ([0-9]+)ugnot.*/\\1/p' | tail -n 1)"
+              printf 'Gas simulation for %s:\n%s\n' "$path" "$simulation_output"
+              suggested_gas="$(printf '%s\n' "$simulation_output" | sed -nE 's/.*suggested, with 5% margin: ([0-9]+).*/\1/p' | tail -n 1)"
+              suggested_fee="$(printf '%s\n' "$simulation_output" | sed -nE 's/.*gas fee: ([0-9]+)ugnot.*/\1/p' | tail -n 1)"
               if [[ "$suggested_gas" =~ ^[0-9]+$ && "$suggested_fee" =~ ^[0-9]+$ ]]; then
                 gas_wanted="$suggested_gas"
                 # gnokey documents adding one ugnot to its rounded estimate.
@@ -275,13 +275,13 @@ jobs:
               fi
             else
               echo "::warning::Gas simulation failed for $path; using the 20M/20,000ugnot fallback."
-              printf '%s\\n' "$simulation_output" >&2
+              printf '%s\n' "$simulation_output" >&2
               gas_wanted=20000000
               gas_fee=20000ugnot
             fi
 
-            printf 'Submitting %s with gas-wanted=%s and gas-fee=%s\\n' "$path" "$gas_wanted" "$gas_fee"
-            if output="$(printf '\\n' | "$GNOKEY" maketx addpkg \
+            printf 'Submitting %s with gas-wanted=%s and gas-fee=%s\n' "$path" "$gas_wanted" "$gas_fee"
+            if output="$(printf '\n' | "$GNOKEY" maketx addpkg \
               -pkgpath "$path" \
               -pkgdir "./realms/$name" \
               -gas-fee "$gas_fee" \
@@ -295,7 +295,7 @@ jobs:
             else
               local submit_status=$?
               echo "Full gnokey output for failed AddPackage submission ($path):"
-              printf '%s\\n' "$output" >&2
+              printf '%s\n' "$output" >&2
               echo "::error::AddPackage submission failed for $path (gnokey exit code $submit_status)."
               return "$submit_status"
             fi
