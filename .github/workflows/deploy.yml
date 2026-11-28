@@ -324,27 +324,27 @@ jobs:
                 echo "::error::Expected $path to be live before demo upgrade (status: $status)."
                 exit 1
               fi
-              output="$(printf '\\n' | "$GNOKEY" maketx addpkg \\
-                -pkgpath "$path" \\
-                -pkgdir "./realms/$name" \\
-                -gas-fee 50000ugnot \\
-                -gas-wanted 50000000 \\
-                -chainid "$GNOLAND_CHAIN_ID" \\
-                -remote "$GNOLAND_RPC" \\
-                -broadcast \\
-                -insecure-password-stdin \\
+              output="$(printf '\n' | "$GNOKEY" maketx addpkg \
+                -pkgpath "$path" \
+                -pkgdir "./realms/$name" \
+                -gas-fee 50000ugnot \
+                -gas-wanted 50000000 \
+                -chainid "$GNOLAND_CHAIN_ID" \
+                -remote "$GNOLAND_RPC" \
+                -broadcast \
+                -insecure-password-stdin \
                 "$DEPLOY_KEY_NAME" --home "$KEY_HOME" 2>&1)" || {
-                printf '%s\\n' "$output" >&2
+                printf '%s\n' "$output" >&2
                 echo "::error::Upgrade submission failed for $path."
                 exit 1
               }
-              tx_hash="$(printf '%s\\n' "$output" | sed -nE 's/.*TX HASH:[[:space:]]*([[:alnum:]]+).*/\\1/p' | tail -n 1)"
+              tx_hash="$(printf '%s\n' "$output" | sed -nE 's/.*TX HASH:[[:space:]]*([[:alnum:]]+).*/\1/p' | tail -n 1)"
               if [[ -z "$tx_hash" ]]; then
-                printf '%s\\n' "$output" >&2
+                printf '%s\n' "$output" >&2
                 echo "::error::Upgrade submission returned no TX HASH for $path."
                 exit 1
               fi
-              printf 'Upgrade submitted: %s\\nTX: %s\\nGnoweb: https://onyx.testnets.gno.land/r/%s/%s\\n' "$path" "$tx_hash" "$ADDRESS" "$name"
+              printf 'Upgrade submitted: %s\nTX: %s\nGnoweb: https://onyx.testnets.gno.land/r/%s/%s\n' "$path" "$tx_hash" "$ADDRESS" "$name"
               if ! wait_until_live "$path"; then
                 echo "::error::Updated package did not remain/become live: $path."
                 exit 1
@@ -353,7 +353,6 @@ jobs:
             echo "Demo realm wrapper fixes submitted and confirmed live."
             exit 0
           fi
-
 
           # Dependency order: demo realms import Bellringer.
           deploy_package bellringer
