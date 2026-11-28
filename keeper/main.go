@@ -11,8 +11,8 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
-	"strings"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -26,7 +26,7 @@ const (
 var (
 	targetPattern = regexp.MustCompile("^gno\\.land/r/[a-zA-Z0-9._/-]+$")
 	actionPattern = regexp.MustCompile("^[A-Z][A-Za-z0-9_]*$")
-	suggestedGasPattern = regexp.MustCompile("suggested gas-wanted \\(gas used \\+ 5%\\): ([0-9]+)")
+	suggestedGasPattern = regexp.MustCompile(`suggested gas-wanted[^:]*:[[:space:]]*([0-9]+)`)
 )
 
 type BellCall struct {
@@ -61,30 +61,49 @@ func suggestedGasWanted(output string) (uint64, bool) {
 	return value, true
 }
 
-// gasWithMargin rounds up 30% above the simulation recommendation.
+const (
+	fallbackGasWanted   uint64 = 10000000
+	simulationGasWanted uint64 = 20000000
+	maxGasWanted        uint64 = 20000000
+)
+
+// gasWithMargin rounds up 30% above the simulation recommendation and enforces
+// the Onyx transaction gas safety ceiling.
 func gasWithMargin(suggested uint64) uint64 {
-	return (suggested*130 + 99) / 100
+	gas := (suggested*130 + 99) / 100
+	if gas > maxGasWanted {
+		return maxGasWanted
+	}
+	return gas
 }
 
-// simulateGasWanted runs a no-broadcast simulation and returns 30%-buffered gas,
-// or the conservative fallback when simulation fails or its output is unparseable.
+// gasFeeForWanted computes ceil(gas-wanted/1000) ugnot, then adds a rounded-up
+// 10% margin to satisfy Onyx's minimum block gas price.
+func gasFeeForWanted(gasWanted uint64) uint64 {
+	minimumFee := (gasWanted + 999) / 1000
+	return (minimumFee*110 + 99) / 100
+}
+
+// simulateGasWanted runs a no-broadcast simulation with enough fee for its gas
+// limit. It parses both stdout and stderr, even when gnokey exits non-zero after
+// reporting a usable recommendation.
 func simulateGasWanted(ctx context.Context, binary string, baseArgs []string, chainID, rpc, keyName, keyHome string) uint64 {
 	simulationArgs := append(append([]string{}, baseArgs...),
-		"-gas-fee", "4000ugnot", "-gas-wanted", "10000000",
+		"-gas-fee", fmt.Sprintf("%dugnot", gasFeeForWanted(simulationGasWanted)),
+		"-gas-wanted", fmt.Sprintf("%d", simulationGasWanted),
 		"-chainid", chainID, "-remote", rpc, "-simulate", "only",
 		"-insecure-password-stdin", keyName, "--home", keyHome)
-	out, err := command(ctx, binary, strings.NewReader("\n"), simulationArgs...)
+	out, err := commandCombined(ctx, binary, strings.NewReader("\n"), simulationArgs...)
 	if err != nil {
-		log.Printf("gas simulation failed; using fallback gas-wanted=10000000: %s", strings.TrimSpace(out))
-		return 10000000
+		log.Printf("gas simulation command failed; checking output for a recommendation: %s", strings.TrimSpace(out))
 	}
 	suggested, ok := suggestedGasWanted(out)
 	if !ok {
-		log.Printf("could not parse gas recommendation; using fallback gas-wanted=10000000")
-		return 10000000
+		log.Printf("could not parse gas recommendation; using fallback gas-wanted=%d", fallbackGasWanted)
+		return fallbackGasWanted
 	}
 	gas := gasWithMargin(suggested)
-	log.Printf("simulated suggested gas-wanted=%d; submitting with 30%% margin=%d", suggested, gas)
+	log.Printf("simulated suggested gas-wanted=%d; submitting with 30%% margin=%d (ceiling=%d)", suggested, gas, maxGasWanted)
 	return gas
 }
 
@@ -149,7 +168,7 @@ func run(parent context.Context) error {
 			"maketx", "call",
 			"-pkgpath", call.Target,
 			"-func", call.Action,
-			"-gas-fee", "4000ugnot",
+			"-gas-fee", fmt.Sprintf("%dugnot", gasFeeForWanted(gasWanted)),
 			"-gas-wanted", fmt.Sprintf("%d", gasWanted),
 			"-chainid", chainID,
 			"-remote", rpc,
@@ -210,6 +229,17 @@ func envOr(key, fallback string) string {
 		return fallback
 	}
 	return value
+}
+
+func commandCombined(ctx context.Context, binary string, stdin io.Reader, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, binary, args...)
+	cmd.Stdin = stdin
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	return stdout.String() + "\n" + stderr.String(), err
 }
 
 func command(ctx context.Context, binary string, stdin io.Reader, args ...string) (string, error) {

@@ -217,12 +217,29 @@ jobs:
             return 1
           }
 
+          gas_with_margin() {
+            local suggested_gas="$1"
+            local gas_wanted="$(((suggested_gas * 130 + 99) / 100))"
+            if (( gas_wanted > 20000000 )); then
+              gas_wanted=20000000
+            fi
+            printf '%s' "$gas_wanted"
+          }
+
+          gas_fee_for_wanted() {
+            local gas_wanted="$1"
+            local minimum_fee="$(((gas_wanted + 999) / 1000))"
+            local gas_fee="$(((minimum_fee * 110 + 99) / 100))"
+            printf '%sugnot' "$gas_fee"
+          }
+
           deploy_package() {
             local name="$1"
             local path="gno.land/r/$ADDRESS/$name"
             local url="https://onyx.testnets.gno.land/r/$ADDRESS/$name"
             local status output tx_hash
-            local simulation_output suggested_gas suggested_fee gas_wanted gas_fee
+            local simulation_output suggested_gas gas_wanted gas_fee
+            local simulation_gas_wanted=20000000 simulation_gas_fee
 
             status="$(package_status "$path")"
             case "$status" in
@@ -247,40 +264,35 @@ jobs:
                 ;;
             esac
 
-            # Estimate each package against the current Onyx state first. The
-            # INFO line includes a 5%-margin gas-wanted and a current-price fee.
-            # A 50M simulation ceiling leaves room for larger realm deployments.
-            if simulation_output="$(printf '\n' | "$GNOKEY" maketx addpkg \
+            # Simulate with the maximum allowed gas and a fee meeting Onyx's
+            # 1ugnot/1000gas minimum plus 10%, so estimation is not rejected first.
+            simulation_gas_fee="$(gas_fee_for_wanted "$simulation_gas_wanted")"
+            simulation_output=""
+            if ! simulation_output="$(printf '\n' | "$GNOKEY" maketx addpkg \
               -pkgpath "$path" \
               -pkgdir "./realms/$name" \
-              -gas-fee 50000ugnot \
-              -gas-wanted 50000000 \
+              -gas-fee "$simulation_gas_fee" \
+              -gas-wanted "$simulation_gas_wanted" \
               -chainid "$GNOLAND_CHAIN_ID" \
               -remote "$GNOLAND_RPC" \
               -simulate only \
               -broadcast \
               -insecure-password-stdin \
               "$DEPLOY_KEY_NAME" --home "$KEY_HOME" 2>&1)"; then
-              printf 'Gas simulation for %s:\n%s\n' "$path" "$simulation_output"
-              suggested_gas="$(printf '%s\n' "$simulation_output" | sed -nE 's/.*suggested, with 5% margin: ([0-9]+).*/\1/p' | tail -n 1)"
-              suggested_fee="$(printf '%s\n' "$simulation_output" | sed -nE 's/.*gas fee: ([0-9]+)ugnot.*/\1/p' | tail -n 1)"
-              if [[ "$suggested_gas" =~ ^[0-9]+$ && "$suggested_fee" =~ ^[0-9]+$ ]]; then
-                gas_wanted="$suggested_gas"
-                # gnokey documents adding one ugnot to its rounded estimate.
-                gas_fee="$((suggested_fee + 1))ugnot"
-              else
-                echo "::warning::Simulation did not include a parseable gas recommendation; using the 50M/50,000ugnot fallback."
-                gas_wanted=50000000
-                gas_fee=50000ugnot
-              fi
-            else
-              echo "::warning::Gas simulation failed for $path; using the 50M/50,000ugnot fallback."
+              echo "::warning::Gas simulation command failed for $path; checking its output for a gas recommendation."
               printf '%s\n' "$simulation_output" >&2
-              gas_wanted=50000000
-              gas_fee=50000ugnot
             fi
+            printf 'Gas simulation for %s:\n%s\n' "$path" "$simulation_output"
+            suggested_gas="$(printf '%s\n' "$simulation_output" | sed -nE 's/.*suggested gas-wanted[^:]*:[[:space:]]*([0-9]+).*/\1/p' | tail -n 1)"
+            if [[ "$suggested_gas" =~ ^[0-9]+$ ]]; then
+              gas_wanted="$(gas_with_margin "$suggested_gas")"
+            else
+              echo "::warning::Simulation did not include a parseable gas recommendation; using the 10000000 fallback."
+              gas_wanted=10000000
+            fi
+            gas_fee="$(gas_fee_for_wanted "$gas_wanted")"
 
-            printf 'Submitting %s with gas-wanted=%s and gas-fee=%s\n' "$path" "$gas_wanted" "$gas_fee"
+            printf 'Submitting %s with gas-wanted=%s (30%% margin, capped at 20000000) and gas-fee=%s\n' "$path" "$gas_wanted" "$gas_fee"
             if output="$(printf '\n' | "$GNOKEY" maketx addpkg \
               -pkgpath "$path" \
               -pkgdir "./realms/$name" \

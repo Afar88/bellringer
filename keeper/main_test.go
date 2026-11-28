@@ -114,16 +114,37 @@ func TestResolveBellringerPathAllowsOverrideAndRejectsInvalidPath(t *testing.T) 
 	}
 }
 
-func TestSuggestedGasWantedAndMargin(t *testing.T) {
+func TestSuggestedGasWantedParsesGnokeyInfoLine(t *testing.T) {
 	output := "INFO: suggested gas-wanted (gas used + 5%): 7611257"
 	got, ok := suggestedGasWanted(output)
 	if !ok || got != 7611257 {
-		t.Fatalf("suggestedGasWanted = %d, %v", got, ok)
-	}
-	if gas := gasWithMargin(got); gas != 9894635 {
-		t.Fatalf("gasWithMargin = %d, want 9894635", gas)
+		t.Fatalf("suggestedGasWanted(%q) = %d, %v; want 7611257, true", output, got, ok)
 	}
 	if _, ok := suggestedGasWanted("simulation output without recommendation"); ok {
 		t.Fatal("expected missing recommendation to be rejected")
+	}
+}
+
+func TestGasWithMarginRoundsUp(t *testing.T) {
+	if got := gasWithMargin(7611257); got != 9894635 {
+		t.Fatalf("gasWithMargin(7611257) = %d, want 9894635", got)
+	}
+}
+
+func TestGasFeeForWantedAddsTenPercentMargin(t *testing.T) {
+	if got := gasFeeForWanted(10000000); got != 11000 {
+		t.Fatalf("gasFeeForWanted(10000000) = %d, want 11000", got)
+	}
+	if got := gasFeeForWanted(7611257); got != 8374 {
+		t.Fatalf("gasFeeForWanted(7611257) = %d, want 8374", got)
+	}
+}
+
+func TestGasWithMarginCapsAtTwentyMillion(t *testing.T) {
+	if got := gasWithMargin(7611257); got != 9894635 {
+		t.Fatalf("gasWithMargin(7611257) = %d, want 9894635", got)
+	}
+	if got := gasWithMargin(20000000); got != maxGasWanted {
+		t.Fatalf("gasWithMargin(20000000) = %d, want %d", got, maxGasWanted)
 	}
 }
