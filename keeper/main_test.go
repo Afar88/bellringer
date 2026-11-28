@@ -113,3 +113,17 @@ func TestResolveBellringerPathAllowsOverrideAndRejectsInvalidPath(t *testing.T) 
 		t.Fatal("invalid non-realm path must be rejected")
 	}
 }
+
+func TestSuggestedGasWantedAndMargin(t *testing.T) {
+	output := "INFO: suggested gas-wanted (gas used + 5%): 7611257"
+	got, ok := suggestedGasWanted(output)
+	if !ok || got != 7611257 {
+		t.Fatalf("suggestedGasWanted = %d, %v", got, ok)
+	}
+	if gas := gasWithMargin(got); gas != 9894635 {
+		t.Fatalf("gasWithMargin = %d, want 9894635", gas)
+	}
+	if _, ok := suggestedGasWanted("simulation output without recommendation"); ok {
+		t.Fatal("expected missing recommendation to be rejected")
+	}
+}
