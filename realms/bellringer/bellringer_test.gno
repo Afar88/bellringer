@@ -1,8 +1,12 @@
 package bellringer
 
 import (
+	"chain"
+	"chain/banker"
 	"testing"
 	"time"
+
+	"gno.land/p/nt/testutils/v0"
 )
 
 func TestRingPolicy(_ realm, t *testing.T) {
@@ -57,5 +61,32 @@ func TestDerivedBellStatuses(_ realm, t *testing.T) {
 	bell.Status = "Cancelled"
 	if statusAt(bell, now.Add(2*time.Minute)) != "Cancelled" {
 		t.Fatal("cancelled status must be stable")
+	}
+}
+
+// TestCancelRefundMovesCoins exercises Schedule and Cancel through realm
+// crossings and verifies the TestBanker coin table, not just the status helper.
+func TestCancelRefundMovesCoins(cur realm, t *testing.T) {
+	owner := testutils.TestAddress("bell-cancel-owner")
+	bellAddress := chain.PackageAddress("gno.land/r/demo/bellringer")
+	tip := int64(7000)
+
+	testing.IssueCoins(bellAddress, chain.NewCoins(chain.NewCoin("ugnot", tip)))
+	testing.SetOriginCaller(owner)
+	testing.SetOriginSend(chain.NewCoins(chain.NewCoin("ugnot", tip)))
+	testing.SetRealm(testing.NewUserRealm(owner))
+
+	bellID := Schedule(cross(cur), "coin refund check", time.Now().Add(time.Minute), "gno.land/r/demo/lastorders", "Close")
+	Cancel(cross(cur), bellID)
+
+	bank := banker.NewReadonlyBanker()
+	if got := bank.GetCoin(owner, "ugnot"); got != tip {
+		t.Fatalf("scheduler refund: got %d ugnot, want %d", got, tip)
+	}
+	if got := bank.GetCoin(bellAddress, "ugnot"); got != 0 {
+		t.Fatalf("Bellringer should release the reserved tip, balance is %d", got)
+	}
+	if got := GetBell(bellID).Status; got != "Cancelled" {
+		t.Fatalf("bell status: got %q, want Cancelled", got)
 	}
 }
