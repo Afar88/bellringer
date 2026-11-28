@@ -1,4 +1,4 @@
-package questtimer
+package questtimer_v2
 
 import (
 	"chain"
