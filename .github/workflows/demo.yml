@@ -182,6 +182,22 @@ jobs:
           KEY_HOME="$DEMO_KEY_HOME"
           umask 077
 
+          gas_with_margin() {
+            local suggested_gas="$1"
+            local gas_wanted="$(((suggested_gas * 130 + 99) / 100))"
+            if (( gas_wanted > 20000000 )); then
+              gas_wanted=20000000
+            fi
+            printf '%s' "$gas_wanted"
+          }
+
+          gas_fee_for_wanted() {
+            local gas_wanted="$1"
+            local minimum_fee="$(((gas_wanted + 999) / 1000))"
+            local gas_fee="$(((minimum_fee * 110 + 99) / 100))"
+            printf '%sugnot' "$gas_fee"
+          }
+
           CALL_RESULT=""
           CALL_HASH=""
           call_realm() {
@@ -198,29 +214,31 @@ jobs:
               command_args+=(-args "$argument")
             done
 
-            # Simulate the exact call, then add a 30% safety margin to the
-            # suggested gas-wanted. Fall back to 10M if estimation is unavailable.
-            local simulation_output suggested_gas gas_wanted
-            simulation_args=("${command_args[@]}" -gas-fee 4000ugnot -gas-wanted 10000000
+            # The simulation uses the 20M safety ceiling and a fee that already
+            # satisfies Onyx's 1ugnot/1000gas minimum plus a 10% margin.
+            local simulation_output suggested_gas gas_wanted gas_fee
+            local simulation_gas_wanted=20000000 simulation_gas_fee
+            simulation_gas_fee="$(gas_fee_for_wanted "$simulation_gas_wanted")"
+            simulation_args=("${command_args[@]}" -gas-fee "$simulation_gas_fee" -gas-wanted "$simulation_gas_wanted"
               -chainid "$GNOLAND_CHAIN_ID" -remote "$GNOLAND_RPC" -simulate only
               -insecure-password-stdin "$DEMO_KEY_NAME" --home "$KEY_HOME")
-            if simulation_output="$(printf '\n' | "$GNOKEY" "${simulation_args[@]}" 2>&1)"; then
-              suggested_gas="$(printf '%s\n' "$simulation_output" | sed -nE 's/.*suggested gas-wanted \(gas used \+ 5%\): ([0-9]+).*/\1/p' | tail -n 1)"
-              if [[ "$suggested_gas" =~ ^[0-9]+$ ]]; then
-                gas_wanted="$(((suggested_gas * 130 + 99) / 100))"
-              else
-                echo "::warning::Could not parse simulated gas recommendation for $label; using 10000000."
-                gas_wanted=10000000
-              fi
-            else
-              echo "::warning::Simulation failed for $label; using 10000000."
+            simulation_output=""
+            if ! simulation_output="$(printf '\n' | "$GNOKEY" "${simulation_args[@]}" 2>&1)"; then
+              echo "::warning::Simulation command failed for $label; checking its output for a gas recommendation."
               printf '%s\n' "$simulation_output" >&2
+            fi
+            suggested_gas="$(printf '%s\n' "$simulation_output" | sed -nE 's/.*suggested gas-wanted[^:]*:[[:space:]]*([0-9]+).*/\1/p' | tail -n 1)"
+            if [[ "$suggested_gas" =~ ^[0-9]+$ ]]; then
+              gas_wanted="$(gas_with_margin "$suggested_gas")"
+            else
+              echo "::warning::Could not parse simulated gas recommendation for $label; using 10000000."
               gas_wanted=10000000
             fi
-            printf 'Gas for %s: suggested=%s, submitted=%s (30%% margin)\n' "$label" "${suggested_gas:-unavailable}" "$gas_wanted"
+            gas_fee="$(gas_fee_for_wanted "$gas_wanted")"
+            printf 'Gas for %s: suggested=%s, submitted=%s (30%% margin, capped at 20000000), fee=%s\n' "$label" "${suggested_gas:-unavailable}" "$gas_wanted" "$gas_fee"
 
             command_args+=(
-              -gas-fee 4000ugnot
+              -gas-fee "$gas_fee"
               -gas-wanted "$gas_wanted"
               -chainid "$GNOLAND_CHAIN_ID"
               -remote "$GNOLAND_RPC"
