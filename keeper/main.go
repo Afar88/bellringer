@@ -19,6 +19,7 @@ const (
 	defaultRPC     = "https://rpc.onyx.testnets.gno.land:443"
 	defaultChainID = "onyx-1"
 	defaultLimit   = 100
+	defaultBellringerPath = "gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer"
 )
 
 var (
@@ -56,12 +57,9 @@ func run(parent context.Context) error {
 	if mnemonic == "" {
 		return errors.New("KEEPER_MNEMONIC is required")
 	}
-	bellPath := strings.TrimSpace(os.Getenv("BELLRINGER_PATH"))
-	if bellPath == "" {
-		return errors.New("BELLRINGER_PATH is required (set the GitHub Actions variable)")
-	}
-	if !targetPattern.MatchString(bellPath) || !strings.HasSuffix(bellPath, "/bellringer") {
-		return fmt.Errorf("invalid Bellringer realm path %q", bellPath)
+	bellPath, err := resolveBellringerPath(os.Getenv("BELLRINGER_PATH"))
+	if err != nil {
+		return err
 	}
 
 	rpc := envOr("GNOLAND_RPC", defaultRPC)
@@ -149,6 +147,17 @@ func normalizeMnemonic(value string) string {
 // gnokey v1.8.0 prompts for the mnemonic before two password entries.
 func recoveryInput(mnemonic string) string {
 	return normalizeMnemonic(mnemonic) + "\n\n\n"
+}
+
+func resolveBellringerPath(value string) (string, error) {
+	path := strings.TrimSpace(value)
+	if path == "" {
+		path = defaultBellringerPath
+	}
+	if !targetPattern.MatchString(path) || !strings.HasSuffix(path, "/bellringer") {
+		return "", fmt.Errorf("invalid Bellringer realm path %q", path)
+	}
+	return path, nil
 }
 
 func envOr(key, fallback string) string {
