@@ -300,7 +300,7 @@ jobs:
           done <<< "$DUE_QUEUE"
           if [[ "$raffle_due" != true || "$quest_due" != true ]]; then
             echo "::error::Expected both demo bells to be due before running the keeper."
-            printf 'Current due queue:\\n%s\\n' "$DUE_QUEUE" >&2
+            printf 'Current due queue:\n%s\n' "$DUE_QUEUE" >&2
             exit 1
           fi
 
