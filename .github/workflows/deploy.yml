@@ -269,15 +269,15 @@ jobs:
                 # gnokey documents adding one ugnot to its rounded estimate.
                 gas_fee="$((suggested_fee + 1))ugnot"
               else
-                echo "::warning::Simulation did not include a parseable gas recommendation; using the 20M/20,000ugnot fallback."
-                gas_wanted=20000000
-                gas_fee=20000ugnot
+                echo "::warning::Simulation did not include a parseable gas recommendation; using the 50M/50,000ugnot fallback."
+                gas_wanted=50000000
+                gas_fee=50000ugnot
               fi
             else
-              echo "::warning::Gas simulation failed for $path; using the 20M/20,000ugnot fallback."
+              echo "::warning::Gas simulation failed for $path; using the 50M/50,000ugnot fallback."
               printf '%s\n' "$simulation_output" >&2
-              gas_wanted=20000000
-              gas_fee=20000ugnot
+              gas_wanted=50000000
+              gas_fee=50000ugnot
             fi
 
             printf 'Submitting %s with gas-wanted=%s and gas-fee=%s\n' "$path" "$gas_wanted" "$gas_fee"
