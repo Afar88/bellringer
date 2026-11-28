@@ -178,7 +178,7 @@ The workspace root contains an empty gnowork.toml, which lets local Gno tooling 
 (cd keeper && go test ./...)
 ~~~
 
-Gno's unit-test VM is mocked and in-memory. These tests cover the realm transition guards and demo selection / completion policies; they are not a substitute for a signed Onyx transaction walkthrough. See the final checklist below for integration tests still requiring deployment.
+Gno's unit-test VM is mocked and in-memory. These tests cover the realm transition guards and demo selection / completion policies; they are not a substitute for a signed Onyx transaction walkthrough. The Demo workflow provides that live path; see Additional integration coverage below.
 
 ## Limits and security notes
 
