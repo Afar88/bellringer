@@ -23,33 +23,7 @@ const (
 
 var (
 	targetPattern = regexp.MustCompile("^gno\\.land/r/[a-zA-Z0-9._/-]+$")
-	actionPattern = regexp.MustCompile("^[A-Z][A-Za-z0-9_]*$"),
-	txHashPattern = regexp.MustCompile(`(?m)^\s*TX HASH:\s*(\S+)\s*package main
-
-import (
-	"bytes"
-	"context"
-	"encoding/json"
-	"errors"
-	"fmt"
-	"io"
-	"log"
-	"os"
-	"os/exec"
-	"regexp"
-	"strings"
-	"time"
-)
-
-const (
-	defaultRPC     = "https://rpc.onyx.testnets.gno.land:443"
-	defaultChainID = "onyx-1"
-	defaultLimit   = 100
-)
-
-var (
-	targetPattern = regexp.MustCompile("^gno\\.land/r/[a-zA-Z0-9._/-]+$")
-)
+	actionPattern = regexp.MustCompile("^[A-Z][A-Za-z0-9_]*$")
 )
 
 type BellCall struct {
@@ -156,11 +130,16 @@ func run(parent context.Context) error {
 }
 
 func extractTxHash(output string) string {
-	matches := txHashPattern.FindStringSubmatch(output)
-	if len(matches) != 2 {
-		return ""
+	for _, line := range strings.Split(output, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "TX HASH:") {
+			fields := strings.Fields(strings.TrimPrefix(line, "TX HASH:"))
+			if len(fields) > 0 {
+				return fields[0]
+			}
+		}
 	}
-	return matches[1]
+	return ""
 }
 
 func normalizeMnemonic(value string) string {
