@@ -29,7 +29,7 @@ jobs:
       - name: Install gnokey
         shell: bash
         run: |
-          curl -fsSL https://raw.githubusercontent.com/gnolang/gno/master/misc/install.sh | sh
+          curl -fsSL https://raw.githubusercontent.com/gnolang/gno/master/misc/install.sh | sh -s -- --version v1.8.0
           echo "$HOME/.gno/bin" >> "$GITHUB_PATH"
       - name: Ring due bells
         run: cd keeper && go run .
