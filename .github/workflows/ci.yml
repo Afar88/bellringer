@@ -31,7 +31,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for dir in realms/bellringer realms/lastorders realms/questtimer; do
+          for dir in realms/bellringer realms/lastorders_v2 realms/questtimer_v2; do
             echo "== $dir =="
             (cd "$dir" && gno fmt ./... && gno lint ./... && gno test ./...)
           done
