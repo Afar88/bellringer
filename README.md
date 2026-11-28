@@ -47,6 +47,19 @@ Add actual Onyx transaction links after deployment; no transaction links are cla
 
 The demo realms keep one active raffle and one active quest at a time so the keeper can call their no-argument actions.
 
+## Deploy from your phone
+
+You can deploy all three realms from GitHub Actions without installing `gnokey` or running commands locally.
+
+1. In this repository, open **Settings → Secrets and variables → Actions → New repository secret**. Name it `GNO_MNEMONIC` and paste the recovery phrase for the wallet you want to use. The workflow masks it and passes it to `gnokey` through stdin; it never prints the phrase.
+2. Open **Actions → Deploy Bellringer to Onyx → Run workflow**. Choose `address` and run it. The output shows only the recovered `g1` address and its Onyx balance.
+3. Fund that address with test GNOT at the [official faucet](https://faucet.gno.land).
+4. Run **Deploy Bellringer to Onyx** again with `step=deploy`. It configures the address namespace and deploys Bellringer, Last Orders, and Quest Timer in dependency order. Already-live packages are skipped. The run prints transaction hashes and gnoweb links for submitted packages.
+5. In **Settings → Secrets and variables → Actions → Variables**, add `BELLRINGER_PATH` with the exact value printed at the end of the deployment run: `gno.land/r/<your-g1-address>/bellringer`.
+6. Open **Actions → Bellringer keeper → Run workflow** to test the keeper. It will also run every five minutes. By default it uses `GNO_MNEMONIC`; set `KEEPER_MNEMONIC` only when you want a separate keeper wallet to override it.
+
+The deployment and keeper use the same wallet by default. Keep `GNO_MNEMONIC` private, do not paste it into an issue or workflow input, and fund the address shown by the `address` run before deploying.
+
 ## Network target
 
 This project targets **Onyx / Test17**, chain ID onyx-1, RPC https://rpc.onyx.testnets.gno.land:443. Verify the live network list before signing: testnets can be rotated. The workflow pins the Onyx RPC and chain ID rather than relying on the moving latest alias.
@@ -91,7 +104,7 @@ cd keeper
 go run .
 ~~~
 
-The keeper wallet needs enough Onyx GNOT to pay transaction gas. The GitHub Actions workflow expects the repository secret KEEPER_MNEMONIC and the repository variable BELLRINGER_PATH. Add those after deployment. Do not paste the mnemonic into workflow YAML, commits, issues, or logs.
+The keeper wallet needs enough Onyx GNOT to pay transaction gas. The phone deployment workflow can show the wallet address and balance before deployment. The GitHub Actions workflow uses the repository secret GNO_MNEMONIC by default, with KEEPER_MNEMONIC as an optional override, plus the BELLRINGER_PATH repository variable. Do not paste a mnemonic into workflow YAML, commits, issues, or logs.
 
 The poller is sequential. It validates every target path and action name before executing it, uses argument arrays rather than a shell, and limits each poll to 100 due bells.
 
