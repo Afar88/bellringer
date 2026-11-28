@@ -13,7 +13,7 @@ if [[ ! "$address" =~ ^g1[a-z0-9]{30,}$ ]]; then
 fi
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-if ! grep -R -q 'gno.land/r/demo' "$root/realms" "$root/README.md" "$root/.github/workflows/keeper.yml" "$root/.github/workflows/demo.yml" "$root/keeper/main.go" "$root/.github/workflows/demo.yml" "$root/keeper/main.go"; then
+if ! grep -R -q 'gno.land/r/demo' "$root/realms" "$root/README.md" "$root/.github/workflows/keeper.yml" "$root/.github/workflows/demo.yml" "$root/keeper/main.go"; then
   echo "No demo namespace placeholders found; refusing to rewrite." >&2
   exit 1
 fi
