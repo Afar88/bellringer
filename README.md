@@ -150,8 +150,8 @@ export GNO_CHAIN_ID=onyx-1
 export GNO_RPC=https://rpc.onyx.testnets.gno.land:443
 export GNO_KEY=your-key-name
 
-gnokey maketx addpkg -pkgpath "gno.land/r/<your-g1-address>/bellringer" -pkgdir ./realms/bellringer -gas-fee 8000ugnot -gas-wanted 8000000 -chainid "$GNO_CHAIN_ID" -remote "$GNO_RPC" "$GNO_KEY"
-# Bellringer is already live at the existing path for this demo address; deploy it only for a new namespace.
+# Bellringer is already live at the existing path for this demo address, so skip it.
+# For a completely new namespace, deploy Bellringer first by uncommenting this command:
 # gnokey maketx addpkg -pkgpath "gno.land/r/<your-g1-address>/bellringer" -pkgdir ./realms/bellringer -gas-fee 8000ugnot -gas-wanted 8000000 -chainid "$GNO_CHAIN_ID" -remote "$GNO_RPC" "$GNO_KEY"
 
 gnokey maketx addpkg -pkgpath "gno.land/r/<your-g1-address>/lastorders_v2" -pkgdir ./realms/lastorders_v2 -gas-fee 8000ugnot -gas-wanted 8000000 -chainid "$GNO_CHAIN_ID" -remote "$GNO_RPC" "$GNO_KEY"
