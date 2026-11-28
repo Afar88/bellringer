@@ -22,6 +22,7 @@ find "$root/realms" -type f \( -name '*.gno' -o -name 'gnomod.toml' \) -print0 |
   xargs -0 sed -i "s#gno.land/r/demo#gno.land/r/$address#g"
 sed -i "s#gno.land/r/demo#gno.land/r/$address#g" "$root/README.md" "$root/.github/workflows/keeper.yml" "$root/.github/workflows/demo.yml"
 sed -i "s#gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer#gno.land/r/$address/bellringer#g" "$root/keeper/main.go" "$root/.github/workflows/keeper.yml" "$root/.github/workflows/demo.yml"
+sed -i "s#DEMO_ADDRESS: g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e#DEMO_ADDRESS: $address#" "$root/.github/workflows/demo.yml"
 
 echo "Configured all realm imports and deployment paths for gno.land/r/$address."
 echo "Review the diff and deploy Bellringer before its two importing realms."
