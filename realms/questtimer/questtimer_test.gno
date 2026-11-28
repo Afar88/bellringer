@@ -68,8 +68,8 @@ func TestQuestExpiryRefundAndEarlyCompletionCancel(cur realm, t *testing.T) {
 
 	// A second quest completes before its deadline. CancelFromRealm returns
 	// the reserved tip to its poster before the reward is sent to completer.
-	poster2 := testutils.TestAddress("quest-completion-poster")
-	completer := testutils.TestAddress("quest-completer")
+	poster2 := testutils.TestAddress("quest-poster2")
+	completer := testutils.TestAddress("quest-complete2")
 	reward2 := int64(12000)
 	testing.IssueCoins(questAddress, chain.NewCoins(chain.NewCoin("ugnot", reward2+QUEST_TIP)))
 	testing.SetOriginCaller(poster2)
