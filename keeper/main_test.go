@@ -39,7 +39,35 @@ func TestDeduplicateRows(t *testing.T) {
 	}
 }
 
-func TestParseAminoQueue(t *testing.T) {
+func TestParseAminoQueueEmptyOnyxResponse(t *testing.T) {
+	// Exact empty-queue response returned by gnokey v1.8.0 on Onyx.
+	response := "height: 0\ndata: {\"results\":[{\"T\":{\"@type\":\"/gno.PrimitiveType\",\"value\":\"16\"},\"V\":{\"@type\":\"/gno.StringValue\",\"value\":\"\"}}]}"
+	got, err := parseAminoQueue(response)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("expected no due bells, got %#v", got)
+	}
+}
+
+func TestParseAminoQueueWithQueuedBell(t *testing.T) {
+	// DueBellQueue returns rows as bellID|targetRealmPath|publicNoArgumentAction.
+	response := "height: 123\ndata: {\"results\":[{\"T\":{\"@type\":\"/gno.PrimitiveType\",\"value\":\"16\"},\"V\":{\"@type\":\"/gno.StringValue\",\"value\":\"7|gno.land/r/g1abc/lastorders|Close\"}}]}"
+	got, err := parseAminoQueue(response)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("expected one decoded bell, got %#v", got)
+	}
+	want := BellCall{ID: "7", Target: "gno.land/r/g1abc/lastorders", Action: "Close"}
+	if got[0] != want {
+		t.Fatalf("decoded bell = %#v, want %#v", got[0], want)
+	}
+}
+
+func TestParseAminoQueueSupportsBareArray(t *testing.T) {
 	response := "height: 10\ndata: [{\"T\":{\"@type\":\"/gno.PrimitiveType\",\"value\":\"32\"},\"V\":{\"@type\":\"/gno.StringValue\",\"value\":\"7|gno.land/r/g1abc/lastorders|Close\"}}]"
 	got, err := parseAminoQueue(response)
 	if err != nil {
