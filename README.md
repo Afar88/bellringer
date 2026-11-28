@@ -30,15 +30,9 @@ All three realms are deployed on Onyx (chain ID `onyx-1`) under:
 
 Open **Actions → Demo → Run workflow**. The workflow uses the funded `GNO_MNEMONIC` Actions secret, creates a raffle and buys one ticket, posts a quest, waits four minutes, runs the keeper once, and verifies both Bell Tower records are `Rung` (with the raffle `Closed` and quest `Expired`). It prints the bell IDs, every transaction hash, and the three gnoweb links. The demo uses the raffle's fixed 5,000ugnot tip and 10,000ugnot ticket price, plus a 1,000ugnot quest reward and its fixed 5,000ugnot tip; transaction gas is additional.
 
-### Demo transaction hashes
+### Demo transaction proof
 
-Paste the hashes printed by the successful **Demo** run here:
-
-- Raffle creation: `[PASTE TX HASH]`
-- Raffle ticket purchase: `[PASTE TX HASH]`
-- Quest posting: `[PASTE TX HASH]`
-- Keeper rings raffle bell: `[PASTE TX HASH]`
-- Keeper expires quest bell: `[PASTE TX HASH]`
+The end-to-end Onyx Demo has completed successfully. The workflow run retains the transaction hashes and verification output for the signed transactions and final state. Open [GitHub Actions → Demo runs](https://github.com/Afar88/bellringer/actions/workflows/demo.yml) and select the successful run to inspect or copy the hashes. A permanent human-readable record is maintained in [`DEMO_RESULTS.md`](./DEMO_RESULTS.md).
 
 ### Two-minute try-it guide
 
