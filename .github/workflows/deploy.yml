@@ -1,0 +1,192 @@
+name: Deploy Bellringer to Onyx
+
+on:
+  workflow_dispatch:
+    inputs:
+      step:
+        description: "address: show deployment wallet and balance; deploy: deploy all realms"
+        required: true
+        type: choice
+        options:
+          - address
+          - deploy
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bellringer-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GNO_MNEMONIC: ${{ secrets.GNO_MNEMONIC }}
+      DEPLOY_STEP: ${{ inputs.step }}
+      GNOLAND_CHAIN_ID: onyx-1
+      GNOLAND_RPC: https://rpc.onyx.testnets.gno.land:443
+      GNOKEY: /home/runner/.gno/bin/gnokey
+      DEPLOY_KEY_NAME: bellringer-deployer
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Gno v1.8.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+          if ! { curl -fsSL https://raw.githubusercontent.com/gnolang/gno/master/misc/install.sh | sh -s -- --version v1.8.0; } >/dev/null 2>&1; then
+            echo "::error::Could not install the pinned Gno v1.8.0 toolchain."
+            exit 1
+          fi
+          echo "$HOME/.gno/bin" >> "$GITHUB_PATH"
+
+      - name: Recover wallet and run requested deployment step
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+
+          if [[ -z "${GNO_MNEMONIC:-}" ]]; then
+            echo "::error::Add the repository Actions secret GNO_MNEMONIC first."
+            exit 1
+          fi
+
+          # Mask before passing the phrase to any process. Never echo it or put it
+          # in an argument; stdin is used for the recovery prompts.
+          printf '::add-mask::%s\n' "$GNO_MNEMONIC"
+
+          KEY_HOME="$(mktemp -d)"
+          trap 'rm -rf "$KEY_HOME"' EXIT
+          umask 077
+
+          if ! printf '\n\n%s\n' "$GNO_MNEMONIC" | "$GNOKEY" add --recover "$DEPLOY_KEY_NAME" --home "$KEY_HOME" -insecure-password-stdin -quiet >/dev/null 2>&1; then
+            echo "::error::Wallet recovery failed. Check that GNO_MNEMONIC is the correct recovery phrase."
+            exit 1
+          fi
+
+          KEY_LIST="$("$GNOKEY" list --home "$KEY_HOME" 2>/dev/null)"
+          ADDRESS="$(printf '%s\n' "$KEY_LIST" | awk -v key="$DEPLOY_KEY_NAME" '$0 ~ key { for (i = 1; i <= NF; i++) if ($i == "addr:") { print $(i + 1); exit } }')"
+          if [[ ! "$ADDRESS" =~ ^g1[a-z0-9]{30,}$ ]]; then
+            echo "::error::Could not read a valid g1 address from the recovered wallet."
+            exit 1
+          fi
+
+          if [[ "$DEPLOY_STEP" == "address" ]]; then
+            BALANCE_RESULT="$("$GNOKEY" query "bank/balances/$ADDRESS" -remote "$GNOLAND_RPC" 2>/dev/null)" || {
+              echo "::error::Could not read the wallet's Onyx balance."
+              exit 1
+            }
+            BALANCE="$(printf '%s\n' "$BALANCE_RESULT" | sed -nE 's/^data: "?([^"]+)"?$/\1/p' | head -n 1)"
+            if [[ -z "$BALANCE" ]]; then
+              echo "::error::The Onyx balance response was empty or could not be parsed."
+              exit 1
+            fi
+            printf 'Address: %s\nBalance: %s\n' "$ADDRESS" "$BALANCE"
+            exit 0
+          fi
+
+          if [[ "$DEPLOY_STEP" != "deploy" ]]; then
+            echo "::error::Unknown deployment step."
+            exit 1
+          fi
+
+          # Replace the demo namespace in imports/module metadata for this run.
+          if ! bash scripts/configure-namespace.sh "$ADDRESS" >/dev/null 2>&1; then
+            echo "::error::Could not configure the wallet-address namespace."
+            exit 1
+          fi
+
+          package_status() {
+            local path="$1"
+            local response status
+            response="$("$GNOKEY" query vm/qpkgmeta_json --data "$path" -remote "$GNOLAND_RPC" 2>/dev/null)" || {
+              echo "query-error"
+              return 0
+            }
+            status="$(printf '%s\n' "$response" | sed -nE 's/.*"status"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' | head -n 1)"
+            if [[ -z "$status" ]]; then
+              echo "unknown"
+            else
+              printf '%s' "$status" | tr '[:upper:]' '[:lower:]'
+            fi
+          }
+
+          wait_until_live() {
+            local path="$1"
+            local status
+            for attempt in $(seq 1 36); do
+              status="$(package_status "$path")"
+              if [[ "$status" == "live" ]]; then
+                return 0
+              fi
+              if [[ "$status" == "absent" || "$status" == "query-error" || "$status" == "unknown" ]]; then
+                return 1
+              fi
+              sleep 5
+            done
+            return 1
+          }
+
+          deploy_package() {
+            local name="$1"
+            local path="gno.land/r/$ADDRESS/$name"
+            local url="https://onyx.testnets.gno.land/r/$ADDRESS/$name"
+            local status output tx_hash
+
+            status="$(package_status "$path")"
+            case "$status" in
+              live)
+                printf 'Already deployed: %s\nTX: no new transaction (package already live)\nGnoweb: %s\n' "$path" "$url"
+                return 0
+                ;;
+              inert)
+                echo "Package already submitted; waiting for it to become live: $path"
+                if wait_until_live "$path"; then
+                  printf 'Already deployed: %s\nTX: existing pending deployment (no new transaction)\nGnoweb: %s\n' "$path" "$url"
+                  return 0
+                fi
+                echo "::error::Package is present but did not become live: $path"
+                return 1
+                ;;
+              absent)
+                ;;
+              *)
+                echo "::error::Could not safely determine whether $path is already deployed (status: $status)."
+                return 1
+                ;;
+            esac
+
+            if ! output="$("$GNOKEY" maketx addpkg \
+              -pkgpath "$path" \
+              -pkgdir "./realms/$name" \
+              -gas-fee 8000ugnot \
+              -gas-wanted 8000000 \
+              -chainid "$GNOLAND_CHAIN_ID" \
+              -remote "$GNOLAND_RPC" \
+              "$DEPLOY_KEY_NAME" --home "$KEY_HOME" 2>&1)"; then
+              echo "::error::AddPackage submission failed for $path. Check the workflow logs and wallet balance."
+              return 1
+            fi
+
+            tx_hash="$(printf '%s\n' "$output" | sed -nE 's/.*TX HASH:[[:space:]]*([[:alnum:]]+).*/\1/p' | tail -n 1)"
+            if [[ -z "$tx_hash" ]]; then
+              echo "::error::Package submission returned no recognizable transaction hash for $path."
+              return 1
+            fi
+
+            printf 'Deployed package submitted: %s\nTX: %s\nGnoweb: %s\n' "$path" "$tx_hash" "$url"
+            if ! wait_until_live "$path"; then
+              echo "::error::Transaction was submitted, but $path did not become live before the wait window ended."
+              return 1
+            fi
+          }
+
+          # Dependency order: demo realms import Bellringer.
+          deploy_package bellringer
+          deploy_package lastorders
+          deploy_package questtimer
+
+          printf '\nSet this Actions repository variable exactly:\nBELLRINGER_PATH=gno.land/r/%s/bellringer\n' "$ADDRESS"
