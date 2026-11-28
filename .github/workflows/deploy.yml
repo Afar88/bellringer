@@ -32,16 +32,77 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Cache Gno v1.8.0 toolchain
+        uses: actions/cache@v4
+        with:
+          path: ~/.gno/bin
+          key: gno-v1.8.0-${{ runner.os }}-${{ runner.arch }}
+
       - name: Install Gno v1.8.0
         shell: bash
         run: |
           set -euo pipefail
           set +x
-          if ! { curl -fsSL https://raw.githubusercontent.com/gnolang/gno/master/misc/install.sh | sh -s -- --version v1.8.0; } >/dev/null 2>&1; then
-            echo "::error::Could not install the pinned Gno v1.8.0 toolchain."
-            exit 1
+
+          GNOKEY="$HOME/.gno/bin/gnokey"
+          EXPECTED_VERSION="v1.8.0"
+          RELEASE_URL="https://github.com/gnolang/gno/releases/download/v1.8.0/gnokey_linux_amd64"
+          EXPECTED_SHA256="e4134be62c6f57212ca4817d8f591fd489081fb52bc9391a91f6e73cbc33c9eb"
+          mkdir -p "$HOME/.gno/bin"
+
+          # Reuse a cache hit only when the executable identifies itself as v1.8.0.
+          if [[ -x "$GNOKEY" ]] && "$GNOKEY" version 2>&1 | grep -Fq "$EXPECTED_VERSION"; then
+            echo "Found cached gnokey $EXPECTED_VERSION; skipping download."
+          else
+            TEMP_BINARY="$(mktemp)"
+            INSTALL_LOG="$(mktemp)"
+            trap 'rm -f "$TEMP_BINARY" "$INSTALL_LOG"' EXIT
+            installed=false
+            delays=(5 15 30)
+
+            # Download the pinned release asset directly (no GitHub Releases API).
+            # Verify its release-published checksum before putting it on PATH.
+            for attempt in 1 2 3 4; do
+              : > "$INSTALL_LOG"
+              rm -f "$TEMP_BINARY"
+              echo "Installing gnokey $EXPECTED_VERSION (attempt $attempt/4)..."
+
+              if curl --fail --location --silent --show-error \
+                --connect-timeout 20 --max-time 300 \
+                "$RELEASE_URL" --output "$TEMP_BINARY" >>"$INSTALL_LOG" 2>&1; then
+                if printf '%s  %s\n' "$EXPECTED_SHA256" "$TEMP_BINARY" | sha256sum --check --status; then
+                  chmod 0755 "$TEMP_BINARY"
+                  if version_output="$("$TEMP_BINARY" version 2>&1)" && [[ "$version_output" == *"$EXPECTED_VERSION"* ]]; then
+                    printf '%s\n' "$version_output" >> "$INSTALL_LOG"
+                    mv -f "$TEMP_BINARY" "$GNOKEY"
+                    installed=true
+                    break
+                  else
+                    printf '%s\n' "$version_output" >> "$INSTALL_LOG"
+                    echo "Downloaded binary did not report $EXPECTED_VERSION." >> "$INSTALL_LOG"
+                  fi
+                else
+                  echo "Downloaded gnokey failed SHA-256 verification." >> "$INSTALL_LOG"
+                fi
+              fi
+
+              if [[ "$attempt" -le 3 ]]; then
+                delay="${delays[$$((attempt - 1))]}"
+                echo "Install attempt $attempt failed; retrying in $delay seconds."
+                sleep "$delay"
+              fi
+            done
+
+            if [[ "$installed" != true ]]; then
+              echo "::error::Could not install the pinned Gno $EXPECTED_VERSION toolchain after 4 attempts."
+              echo "Last 30 lines of the install log:"
+              tail -n 30 "$INSTALL_LOG"
+              exit 1
+            fi
           fi
+
           echo "$HOME/.gno/bin" >> "$GITHUB_PATH"
+          printf 'Using Gno toolchain: %s\n' "$("$GNOKEY" version 2>&1)"
 
       - name: Recover wallet and run requested deployment step
         shell: bash
