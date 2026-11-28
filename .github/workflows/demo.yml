@@ -158,7 +158,7 @@ jobs:
               echo "query-error"
               return 0
             }
-            status="$(printf '%s\\n' "$response" | sed -nE 's/.*"status"[[:space:]]*:[[:space:]]*"([^"]+)".*/\\1/p' | head -n 1)"
+            status="$(printf '%s\n' "$response" | sed -nE 's/.*"status"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' | head -n 1)"
             if [[ -z "$status" ]]; then
               echo "unknown"
             else
@@ -171,7 +171,7 @@ jobs:
               echo "::error::Required demo realm $path is not live (status: $status). Run Deploy Bellringer to Onyx with step=deploy first."
               exit 1
             fi
-            printf 'Verified live package: %s\\n' "$path"
+            printf 'Verified live package: %s\n' "$path"
           done
 
       - name: Create raffle, buy ticket, and post quest
