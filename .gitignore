@@ -1,0 +1,6 @@
+.env
+.env.*
+*.tx
+*.log
+.keeper-keybase/
+keeper/.keeper-keybase/
