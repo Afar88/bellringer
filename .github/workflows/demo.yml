@@ -260,15 +260,10 @@ jobs:
 
       - name: Run keeper once and verify both bells
         shell: bash
-        env:
-          KEEPER_MNEMONIC: ${{ secrets.GNO_MNEMONIC }}
         run: |
           set -euo pipefail
           set +x
           export BELLRINGER_PATH GNOLAND_CHAIN_ID GNOLAND_RPC GNOKEY
-          echo "### Keeper transaction receipts" >> "$GITHUB_STEP_SUMMARY"
-          (cd keeper && go run .) 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
-
           query_string() {
             local expression="$1"
             local response payload value
@@ -287,6 +282,30 @@ jobs:
             }
             printf '%s' "$value"
           }
+
+          # Do not let this demo run trigger unrelated jobs already sitting in the queue.
+          DUE_QUEUE="$(query_string "$BELLRINGER_PATH.DueBellQueue(100)")"
+          raffle_due=false
+          quest_due=false
+          while IFS='|' read -r due_id due_target due_action; do
+            [[ -z "$due_id" ]] && continue
+            case "$due_id|$due_target|$due_action" in
+              "$RAFFLE_BELL_ID|$LASTORDERS_PATH|Close") raffle_due=true ;;
+              "$QUEST_BELL_ID|$QUESTTIMER_PATH|Expire") quest_due=true ;;
+              *)
+                echo "::error::Unexpected due bell in the keeper queue: $due_id|$due_target|$due_action"
+                exit 1
+                ;;
+            esac
+          done <<< "$DUE_QUEUE"
+          if [[ "$raffle_due" != true || "$quest_due" != true ]]; then
+            echo "::error::Expected both demo bells to be due before running the keeper."
+            printf 'Current due queue:\\n%s\\n' "$DUE_QUEUE" >&2
+            exit 1
+          fi
+
+          echo "### Keeper transaction receipts" >> "$GITHUB_STEP_SUMMARY"
+          (cd keeper && go run .) 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
 
           RAFFLE_BELL_STATUS="$(query_string "$BELLRINGER_PATH.GetBell(\"$RAFFLE_BELL_ID\").Status")"
           QUEST_BELL_STATUS="$(query_string "$BELLRINGER_PATH.GetBell(\"$QUEST_BELL_ID\").Status")"
