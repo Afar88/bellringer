@@ -31,5 +31,22 @@ jobs:
         run: |
           curl -fsSL https://raw.githubusercontent.com/gnolang/gno/master/misc/install.sh | sh -s -- --version v1.8.0
           echo "$HOME/.gno/bin" >> "$GITHUB_PATH"
+      - name: Normalize and mask keeper mnemonic
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+          if [[ -z "${KEEPER_MNEMONIC:-}" ]]; then
+            echo "::error::Add GNO_MNEMONIC or KEEPER_MNEMONIC to repository Actions secrets."
+            exit 1
+          fi
+          KEEPER_MNEMONIC="$(printf '%s' "$KEEPER_MNEMONIC" | tr '\r\n' '  ' | sed -E 's/[[:space:]]+/ /g; s/^ //; s/ $//')"
+          if [[ -z "$KEEPER_MNEMONIC" ]]; then
+            echo "::error::Keeper mnemonic is empty after whitespace normalization."
+            exit 1
+          fi
+          printf '::add-mask::%s\n' "$KEEPER_MNEMONIC"
+          printf 'KEEPER_MNEMONIC=%s\n' "$KEEPER_MNEMONIC" >> "$GITHUB_ENV"
+
       - name: Ring due bells
         run: cd keeper && go run .
