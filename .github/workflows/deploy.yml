@@ -93,22 +93,29 @@ jobs:
             exit 1
           fi
 
+          if [[ "$DEPLOY_STEP" != "address" && "$DEPLOY_STEP" != "deploy" ]]; then
+            echo "::error::Unknown deployment step."
+            exit 1
+          fi
+
+          # Always report the recovered address before attempting the balance query.
+          printf 'Address: %s\n' "$ADDRESS"
+
+          BALANCE_RESULT="$("$GNOKEY" query "bank/balances/$ADDRESS" -remote "$GNOLAND_RPC" 2>/dev/null)" || {
+            echo "::error::Could not read the wallet's Onyx balance."
+            exit 1
+          }
+          BALANCE="$(printf '%s\n' "$BALANCE_RESULT" | sed -nE 's/^data: "?([^"]*)"?$/\1/p' | head -n 1)"
+          # Onyx returns data: "" for an unfunded address; normalize that to zero.
+          BALANCE="${BALANCE:-0ugnot}"
+          printf 'Balance: %s\n' "$BALANCE"
+
           if [[ "$DEPLOY_STEP" == "address" ]]; then
-            BALANCE_RESULT="$("$GNOKEY" query "bank/balances/$ADDRESS" -remote "$GNOLAND_RPC" 2>/dev/null)" || {
-              echo "::error::Could not read the wallet's Onyx balance."
-              exit 1
-            }
-            BALANCE="$(printf '%s\n' "$BALANCE_RESULT" | sed -nE 's/^data: "?([^"]+)"?$/\1/p' | head -n 1)"
-            if [[ -z "$BALANCE" ]]; then
-              echo "::error::The Onyx balance response was empty or could not be parsed."
-              exit 1
-            fi
-            printf 'Address: %s\nBalance: %s\n' "$ADDRESS" "$BALANCE"
             exit 0
           fi
 
-          if [[ "$DEPLOY_STEP" != "deploy" ]]; then
-            echo "::error::Unknown deployment step."
+          if [[ "$BALANCE" =~ ^0+(ugnot)?$ ]]; then
+            echo "::error::Fund $ADDRESS at https://faucet.gno.land (Onyx) first."
             exit 1
           fi
 
