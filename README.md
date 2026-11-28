@@ -20,24 +20,25 @@ The first line is the target realm transferring its own GNOT to Bellringer. The 
 
 ### Deployed realms
 
-Deployment has not been signed or broadcast from this repository. Configure the address namespace and deploy before replacing these placeholders:
+All three realms are deployed on Onyx (chain ID `onyx-1`) under:
 
-- Bell Tower: gno.land/r/<your-g1-address>/bellringer
-- Last Orders Raffle: gno.land/r/<your-g1-address>/lastorders
-- Quest Timer: gno.land/r/<your-g1-address>/questtimer
+- Bell Tower: [gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer)
+- Last Orders Raffle: [gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders)
+- Quest Timer: [gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer)
 
-### Proof list
+### Reproduce the judge demo
 
-Add actual Onyx transaction links after deployment; no transaction links are claimed yet.
+Open **Actions → Demo → Run workflow**. The workflow uses the funded `GNO_MNEMONIC` Actions secret, creates a raffle and buys one ticket, posts a quest, waits four minutes, runs the keeper once, and verifies both Bell Tower records are `Rung` (with the raffle `Closed` and quest `Expired`). It prints the bell IDs, every transaction hash, and the three gnoweb links. The demo uses the raffle's fixed 5,000ugnot tip and 10,000ugnot ticket price, plus a 1,000ugnot quest reward and its fixed 5,000ugnot tip; transaction gas is additional.
 
-- [ ] Bellringer package deployment transaction
-- [ ] Last Orders Raffle package deployment transaction
-- [ ] Quest Timer package deployment transaction
-- [ ] Schedule / escrow transaction
-- [ ] Keeper ring and GNOT payout transaction
-- [ ] Raffle close / winner payout transaction
-- [ ] Quest completion and early tip refund transaction
-- [ ] Quest expiry and poster refund transaction
+### Demo transaction hashes
+
+Paste the hashes printed by the successful **Demo** run here:
+
+- Raffle creation: `[PASTE TX HASH]`
+- Raffle ticket purchase: `[PASTE TX HASH]`
+- Quest posting: `[PASTE TX HASH]`
+- Keeper rings raffle bell: `[PASTE TX HASH]`
+- Keeper expires quest bell: `[PASTE TX HASH]`
 
 ### Two-minute try-it guide
 
@@ -190,10 +191,9 @@ Gno's unit-test VM is mocked and in-memory. These tests cover the realm transiti
 - Bellringer verifies the caller realm but does not verify that the target action is economically correct. Integrators must make their action idempotent and guard their own state transitions.
 - The keeper currently invokes only no-argument actions. Extend the queue format and bot together before integrating an action that requires arguments.
 
-## Outstanding deployment proof
+## Additional integration coverage
 
-- [ ] Run deployed Schedule, DueBells, Ring, and Cancel with real Onyx transactions.
-- [ ] Confirm keeper payment and cancellation refund by checking recipient balances / transaction receipts.
-- [ ] Run Last Orders from ticket purchase through payout.
-- [ ] Run Quest Timer through early completion/refund and expiry/poster refund.
-- [ ] Add the real Onyx transaction links to the judge proof list above.
+The **Demo** workflow covers raffle creation, ticket purchase, quest posting, keeper-triggered rings, raffle settlement, and quest expiry/refund on Onyx. Remaining manual coverage:
+
+- [ ] Direct Bellringer Schedule and Cancel, including the tip refund.
+- [ ] Quest completion before the deadline, including the keeper-tip refund.
