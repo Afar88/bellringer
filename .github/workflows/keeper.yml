@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      KEEPER_MNEMONIC: ${{ secrets.KEEPER_MNEMONIC }}
+      KEEPER_MNEMONIC: ${{ secrets.KEEPER_MNEMONIC || secrets.GNO_MNEMONIC }}
       BELLRINGER_PATH: ${{ vars.BELLRINGER_PATH }}
       GNOLAND_CHAIN_ID: onyx-1
       GNOLAND_RPC: https://rpc.onyx.testnets.gno.land:443
