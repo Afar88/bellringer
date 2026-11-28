@@ -222,6 +222,7 @@ jobs:
             local path="gno.land/r/$ADDRESS/$name"
             local url="https://onyx.testnets.gno.land/r/$ADDRESS/$name"
             local status output tx_hash
+            local simulation_output suggested_gas suggested_fee gas_wanted gas_fee
 
             status="$(package_status "$path")"
             case "$status" in
@@ -246,16 +247,57 @@ jobs:
                 ;;
             esac
 
-            if ! output="$("$GNOKEY" maketx addpkg \
+            # Estimate each package against the current Onyx state first. The
+            # INFO line includes a 5%-margin gas-wanted and a current-price fee.
+            # A 50M simulation ceiling leaves room for larger realm deployments.
+            if simulation_output="$(printf '\n' | "$GNOKEY" maketx addpkg \
               -pkgpath "$path" \
               -pkgdir "./realms/$name" \
-              -gas-fee 8000ugnot \
-              -gas-wanted 8000000 \
+              -gas-fee 50000ugnot \
+              -gas-wanted 50000000 \
               -chainid "$GNOLAND_CHAIN_ID" \
               -remote "$GNOLAND_RPC" \
+              -simulate only \
+              -broadcast \
+              -insecure-password-stdin \
               "$DEPLOY_KEY_NAME" --home "$KEY_HOME" 2>&1)"; then
-              echo "::error::AddPackage submission failed for $path. Check the workflow logs and wallet balance."
-              return 1
+              printf 'Gas simulation for %s:\n%s\n' "$path" "$simulation_output"
+              suggested_gas="$(printf '%s\n' "$simulation_output" | sed -nE 's/.*suggested, with 5% margin: ([0-9]+).*/\1/p' | tail -n 1)"
+              suggested_fee="$(printf '%s\n' "$simulation_output" | sed -nE 's/.*gas fee: ([0-9]+)ugnot.*/\1/p' | tail -n 1)"
+              if [[ "$suggested_gas" =~ ^[0-9]+$ && "$suggested_fee" =~ ^[0-9]+$ ]]; then
+                gas_wanted="$suggested_gas"
+                # gnokey documents adding one ugnot to its rounded estimate.
+                gas_fee="$((suggested_fee + 1))ugnot"
+              else
+                echo "::warning::Simulation did not include a parseable gas recommendation; using the 50M/50,000ugnot fallback."
+                gas_wanted=50000000
+                gas_fee=50000ugnot
+              fi
+            else
+              echo "::warning::Gas simulation failed for $path; using the 50M/50,000ugnot fallback."
+              printf '%s\n' "$simulation_output" >&2
+              gas_wanted=50000000
+              gas_fee=50000ugnot
+            fi
+
+            printf 'Submitting %s with gas-wanted=%s and gas-fee=%s\n' "$path" "$gas_wanted" "$gas_fee"
+            if output="$(printf '\n' | "$GNOKEY" maketx addpkg \
+              -pkgpath "$path" \
+              -pkgdir "./realms/$name" \
+              -gas-fee "$gas_fee" \
+              -gas-wanted "$gas_wanted" \
+              -chainid "$GNOLAND_CHAIN_ID" \
+              -remote "$GNOLAND_RPC" \
+              -broadcast \
+              -insecure-password-stdin \
+              "$DEPLOY_KEY_NAME" --home "$KEY_HOME" 2>&1)"; then
+              :
+            else
+              local submit_status=$?
+              echo "Full gnokey output for failed AddPackage submission ($path):"
+              printf '%s\n' "$output" >&2
+              echo "::error::AddPackage submission failed for $path (gnokey exit code $submit_status)."
+              return "$submit_status"
             fi
 
             tx_hash="$(printf '%s\n' "$output" | sed -nE 's/.*TX HASH:[[:space:]]*([[:alnum:]]+).*/\1/p' | tail -n 1)"
