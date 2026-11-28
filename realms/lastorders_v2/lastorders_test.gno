@@ -1,4 +1,4 @@
-package lastorders
+package lastorders_v2
 
 import (
 	"chain"
