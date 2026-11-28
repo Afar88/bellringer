@@ -88,3 +88,28 @@ func TestExtractTxHash(t *testing.T) {
 		t.Fatalf("extractTxHash() without a receipt hash = %q, want empty", got)
 	}
 }
+
+
+func TestResolveBellringerPathUsesDeployedDefault(t *testing.T) {
+	got, err := resolveBellringerPath("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != defaultBellringerPath {
+		t.Fatalf("default Bellringer path = %q, want %q", got, defaultBellringerPath)
+	}
+}
+
+func TestResolveBellringerPathAllowsOverrideAndRejectsInvalidPath(t *testing.T) {
+	override := "gno.land/r/g1abc/bellringer"
+	got, err := resolveBellringerPath("  " + override + "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != override {
+		t.Fatalf("override path = %q, want %q", got, override)
+	}
+	if _, err := resolveBellringerPath("https://example.com/bellringer"); err == nil {
+		t.Fatal("invalid non-realm path must be rejected")
+	}
+}

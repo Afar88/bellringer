@@ -13,14 +13,16 @@ if [[ ! "$address" =~ ^g1[a-z0-9]{30,}$ ]]; then
 fi
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-if ! grep -R -q 'gno.land/r/demo' "$root/realms" "$root/README.md" "$root/.github/workflows/keeper.yml"; then
+if ! grep -R -q 'gno.land/r/demo' "$root/realms" "$root/README.md" "$root/.github/workflows/keeper.yml" "$root/.github/workflows/demo.yml" "$root/keeper/main.go"; then
   echo "No demo namespace placeholders found; refusing to rewrite." >&2
   exit 1
 fi
 
 find "$root/realms" -type f \( -name '*.gno' -o -name 'gnomod.toml' \) -print0 |
   xargs -0 sed -i "s#gno.land/r/demo#gno.land/r/$address#g"
-sed -i "s#gno.land/r/demo#gno.land/r/$address#g" "$root/README.md" "$root/.github/workflows/keeper.yml"
+sed -i "s#gno.land/r/demo#gno.land/r/$address#g" "$root/README.md" "$root/.github/workflows/keeper.yml" "$root/.github/workflows/demo.yml"
+sed -i "s#gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e#gno.land/r/$address#g" "$root/README.md" "$root/keeper/main.go" "$root/.github/workflows/keeper.yml" "$root/.github/workflows/demo.yml"
+sed -i "s#DEMO_ADDRESS: g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e#DEMO_ADDRESS: $address#" "$root/.github/workflows/demo.yml"
 
 echo "Configured all realm imports and deployment paths for gno.land/r/$address."
 echo "Review the diff and deploy Bellringer before its two importing realms."

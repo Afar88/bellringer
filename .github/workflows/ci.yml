@@ -23,6 +23,10 @@ jobs:
           path: _gnolang/gno
       - name: Install Gno tools
         shell: bash
+        env:
+          # The release installer reads GITHUB_TOKEN for authenticated release
+          # metadata requests; avoid the 60/hour anonymous API limit.
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           curl -fsSL https://raw.githubusercontent.com/gnolang/gno/master/misc/install.sh | sh -s -- --version v1.8.0
           echo "$HOME/.gno/bin" >> "$GITHUB_PATH"
@@ -31,7 +35,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for dir in realms/bellringer realms/lastorders realms/questtimer; do
+          for dir in realms/bellringer realms/lastorders_v2 realms/questtimer_v2; do
             echo "== $dir =="
             (cd "$dir" && gno fmt ./... && gno lint ./... && gno test ./...)
           done

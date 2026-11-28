@@ -23,8 +23,8 @@ The first line is the target realm transferring its own GNOT to Bellringer. The 
 All three realms are deployed on Onyx (chain ID `onyx-1`) under:
 
 - Bell Tower: [gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer)
-- Last Orders Raffle: [gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders)
-- Quest Timer: [gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer)
+- Last Orders Raffle: [gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v2](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v2)
+- Quest Timer: [gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v2](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v2)
 
 ### Reproduce the judge demo
 
@@ -55,11 +55,11 @@ You can deploy all three realms from GitHub Actions without installing `gnokey` 
 1. In this repository, open **Settings → Secrets and variables → Actions → New repository secret**. Name it `GNO_MNEMONIC` and paste the recovery phrase for the wallet you want to use. The workflow masks it and passes it to `gnokey` through stdin; it never prints the phrase.
 2. Open **Actions → Deploy Bellringer to Onyx → Run workflow**. Choose `address` and run it. The output shows only the recovered `g1` address and its Onyx balance.
 3. Fund that address with test GNOT at the [official faucet](https://faucet.gno.land).
-4. Run **Deploy Bellringer to Onyx** again with `step=deploy`. It configures the address namespace and deploys Bellringer, Last Orders, and Quest Timer in dependency order. Already-live packages are skipped. The run prints transaction hashes and gnoweb links for submitted packages.
-5. In **Settings → Secrets and variables → Actions → Variables**, add `BELLRINGER_PATH` with the exact value printed at the end of the deployment run: `gno.land/r/<your-g1-address>/bellringer`.
+4. Run **Deploy Bellringer to Onyx** again with `step=deploy`. It configures the address namespace and deploys Bellringer, Last Orders v2, and Quest Timer v2 in dependency order. Already-live packages are skipped. The run prints transaction hashes and gnoweb links for submitted packages.
+5. The keeper already defaults to this deployment's Bellringer path. Keep your existing `BELLRINGER_PATH` variable unchanged; only set or change it when deploying under a different namespace.
 6. Open **Actions → Bellringer keeper → Run workflow** to test the keeper. It will also run every five minutes. By default it uses `GNO_MNEMONIC`; set `KEEPER_MNEMONIC` only when you want a separate keeper wallet to override it.
 
-The deployment and keeper use the same wallet by default. Keep `GNO_MNEMONIC` private, do not paste it into an issue or workflow input, and fund the address shown by the `address` run before deploying.
+The deployment and keeper use the same wallet by default. Bellringer remains at its existing deployed path; only the raffle and quest realms use new versioned paths. Keep `GNO_MNEMONIC` private, do not paste it into an issue or workflow input, and fund the address shown by the `address` run before deploying.
 
 ## Network target
 
@@ -84,8 +84,8 @@ flowchart TD
 ## Repository layout
 
 - realms/bellringer: stateful scheduler, escrow accounting, access checks, queries, and Bell Tower render.
-- realms/lastorders: single-active-round ticket raffle and demo-only pseudo-random winner selection.
-- realms/questtimer: single-active-quest reward escrow, completion, expiry, and refund.
+- realms/lastorders_v2: versioned single-active-round ticket raffle and demo-only pseudo-random winner selection.
+- realms/questtimer_v2: versioned single-active-quest reward escrow, completion, expiry, and refund.
 - keeper: Go polling bot. It reads the read-only DueBellQueue view and calls each registered target action.
 - .github/workflows/keeper.yml: five-minute keeper schedule; KEEPER_MNEMONIC is read only from GitHub Secrets.
 - .github/workflows/ci.yml: Gno formatting/lint/tests plus Go keeper tests.
@@ -139,7 +139,7 @@ Gno.land currently supports address-based namespaces such as gno.land/r/g1.../be
 bash scripts/configure-namespace.sh g1<your-wallet-address>
 ~~~
 
-Run this once, then commit the generated namespace changes before deploying. It replaces every workspace import/module path and the keeper workflow default.
+Run this once, then commit the generated namespace changes before deploying. It replaces workspace imports/module paths, README links, demo workflow paths, and the keeper's Bellringer fallback path.
 
 ### Deploy from a computer with gnokey
 
@@ -150,9 +150,12 @@ export GNO_CHAIN_ID=onyx-1
 export GNO_RPC=https://rpc.onyx.testnets.gno.land:443
 export GNO_KEY=your-key-name
 
-gnokey maketx addpkg -pkgpath "gno.land/r/<your-g1-address>/bellringer" -pkgdir ./realms/bellringer -gas-fee 8000ugnot -gas-wanted 8000000 -chainid "$GNO_CHAIN_ID" -remote "$GNO_RPC" "$GNO_KEY"
-gnokey maketx addpkg -pkgpath "gno.land/r/<your-g1-address>/lastorders" -pkgdir ./realms/lastorders -gas-fee 8000ugnot -gas-wanted 8000000 -chainid "$GNO_CHAIN_ID" -remote "$GNO_RPC" "$GNO_KEY"
-gnokey maketx addpkg -pkgpath "gno.land/r/<your-g1-address>/questtimer" -pkgdir ./realms/questtimer -gas-fee 8000ugnot -gas-wanted 8000000 -chainid "$GNO_CHAIN_ID" -remote "$GNO_RPC" "$GNO_KEY"
+# Bellringer is already live at the existing path for this demo address, so skip it.
+# For a completely new namespace, deploy Bellringer first by uncommenting this command:
+# gnokey maketx addpkg -pkgpath "gno.land/r/<your-g1-address>/bellringer" -pkgdir ./realms/bellringer -gas-fee 8000ugnot -gas-wanted 8000000 -chainid "$GNO_CHAIN_ID" -remote "$GNO_RPC" "$GNO_KEY"
+
+gnokey maketx addpkg -pkgpath "gno.land/r/<your-g1-address>/lastorders_v2" -pkgdir ./realms/lastorders_v2 -gas-fee 8000ugnot -gas-wanted 8000000 -chainid "$GNO_CHAIN_ID" -remote "$GNO_RPC" "$GNO_KEY"
+gnokey maketx addpkg -pkgpath "gno.land/r/<your-g1-address>/questtimer_v2" -pkgdir ./realms/questtimer_v2 -gas-fee 8000ugnot -gas-wanted 8000000 -chainid "$GNO_CHAIN_ID" -remote "$GNO_RPC" "$GNO_KEY"
 ~~~
 
 Wait for each package to be enabled before deploying the next one. The deployment wallet pays gas and storage deposits for all three packages. Storage deposit requirements vary with compiled package size and current chain parameters; keep extra faucet funds available.
@@ -169,12 +172,12 @@ If the phone browser cannot access a browser-extension wallet, use a computer fo
 
 ## Development and tests
 
-The workspace root contains an empty gnowork.toml, which lets local Gno tooling resolve the three local realm modules. Each realm has a gnomod.toml pinned to Gno language version 0.9.
+The workspace root contains an empty gnowork.toml, which lets local Gno tooling resolve the three current realm modules: Bellringer, Last Orders v2, and Quest Timer v2. Each realm has a gnomod.toml pinned to Gno language version 0.9.
 
 ~~~sh
 (cd realms/bellringer && gno fmt ./... && gno lint ./... && gno test ./...)
-(cd realms/lastorders && gno fmt ./... && gno lint ./... && gno test ./...)
-(cd realms/questtimer && gno fmt ./... && gno lint ./... && gno test ./...)
+(cd realms/lastorders_v2 && gno fmt ./... && gno lint ./... && gno test ./...)
+(cd realms/questtimer_v2 && gno fmt ./... && gno lint ./... && gno test ./...)
 (cd keeper && go test ./...)
 ~~~
 
@@ -189,11 +192,8 @@ Gno's unit-test VM is mocked and in-memory. These tests cover the realm transiti
 - A tip is held in the Bellringer realm until a successful ring or cancellation. The contract tracks reserved tips and only pays from its own realm balance.
 - A direct Schedule call escrows the GNOT attached to the call. Realm integrations use ScheduleFromRealm after transferring the tip with their own realm banker; one realm cannot debit another realm's account.
 - Bellringer verifies the caller realm but does not verify that the target action is economically correct. Integrators must make their action idempotent and guard their own state transitions.
-- The keeper currently invokes only no-argument actions. Extend the queue format and bot together before integrating an action that requires arguments.
+- The keeper defaults to the existing Bellringer path for this Onyx deployment; set the BELLRINGER_PATH Actions variable only when using a different namespace. The keeper currently invokes only no-argument actions. Extend the queue format and bot together before integrating an action that requires arguments.
 
 ## Additional integration coverage
 
-The **Demo** workflow covers raffle creation, ticket purchase, quest posting, keeper-triggered rings, raffle settlement, and quest expiry/refund on Onyx. Remaining manual coverage:
-
-- [ ] Direct Bellringer Schedule and Cancel, including the tip refund.
-- [ ] Quest completion before the deadline, including the keeper-tip refund.
+The Gno integration tests exercise direct Schedule and Cancel, CreateRaffleIn, BuyTicket, Close, PostQuestIn, Complete, and Expire calls, including keeper tip payouts/refunds and Bellringer cross-realm authorization. The **Demo** workflow provides the corresponding signed Onyx transaction walkthrough for raffle creation, ticket purchase, quest posting, keeper-triggered rings, raffle settlement, and quest expiry/refund.

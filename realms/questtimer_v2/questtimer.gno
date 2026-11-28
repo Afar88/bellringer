@@ -1,4 +1,4 @@
-package questtimer
+package questtimer_v2
 
 import (
 	"chain"
@@ -30,6 +30,10 @@ func PostQuest(cur realm, title string, deadline time.Time, reward int64) string
 	if !cur.Previous().IsUserCall() {
 		panic("quest posting must be a direct user call")
 	}
+	return postQuest(cur, title, deadline, reward)
+}
+
+func postQuest(cur realm, title string, deadline time.Time, reward int64) string {
 	if quest.Status == "Open" {
 		panic("complete or expire the active quest before posting another")
 	}
@@ -58,16 +62,27 @@ func PostQuest(cur realm, title string, deadline time.Time, reward int64) string
 
 // PostQuestIn takes a relative deadline delay for simple gnoweb forms.
 func PostQuestIn(cur realm, title string, deadlineDelaySeconds int64, reward int64) string {
+	runtime.AssertOriginCall()
+	if !cur.Previous().IsUserCall() {
+		panic("quest posting must be a direct user call")
+	}
 	if deadlineDelaySeconds < 30 || deadlineDelaySeconds > 604800 {
 		panic("deadline delay must be between 30 seconds and 7 days")
 	}
-	return PostQuest(cur, title, time.Now().Add(time.Duration(deadlineDelaySeconds)*time.Second), reward)
+	return postQuest(cur, title, time.Now().Add(time.Duration(deadlineDelaySeconds)*time.Second), reward)
 }
 
 // Complete lets the first caller claim the reward before the deadline.
 // The original poster receives the keeper tip back from Bellringer.
 func Complete(cur realm) {
 	runtime.AssertOriginCall()
+	if !cur.Previous().IsUserCall() {
+		panic("Complete must be called directly by a user")
+	}
+	completeQuest(cur)
+}
+
+func completeQuest(cur realm) {
 	if quest.Status != "Open" || !canCompleteQuest(quest.Status, quest.Deadline, time.Now()) {
 		panic("quest is not open or its deadline has passed")
 	}
@@ -82,9 +97,14 @@ func Complete(cur realm) {
 
 // Expire is the public target action. It rings Bellringer, then refunds the poster.
 func Expire(cur realm) {
+	runtime.AssertOriginCall()
 	if !cur.Previous().IsUserCall() {
 		panic("Expire must be triggered by a keeper/user transaction")
 	}
+	expireQuest(cur)
+}
+
+func expireQuest(cur realm) {
 	if quest.Status != "Open" || !canExpireQuest(quest.Status, quest.Deadline, time.Now()) {
 		panic("quest is not due or is already settled")
 	}

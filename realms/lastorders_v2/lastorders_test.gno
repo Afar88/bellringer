@@ -1,4 +1,4 @@
-package lastorders
+package lastorders_v2
 
 import (
 	"chain"
@@ -29,7 +29,7 @@ func TestRaffleCloseMovesTicketPotAndKeeperTip(cur realm, t *testing.T) {
 	creator := testutils.TestAddress("raffle-coin-creator")
 	buyer := testutils.TestAddress("raffle-coin-buyer")
 	keeper := testutils.TestAddress("raffle-coin-keeper")
-	raffleAddress := chain.PackageAddress("gno.land/r/demo/lastorders")
+	raffleAddress := chain.PackageAddress("gno.land/r/demo/lastorders_v2")
 	bellAddress := chain.PackageAddress("gno.land/r/demo/bellringer")
 
 	// The test banker is explicitly credited exactly as the two incoming
@@ -40,7 +40,7 @@ func TestRaffleCloseMovesTicketPotAndKeeperTip(cur realm, t *testing.T) {
 	testing.SetOriginSend(chain.NewCoins(chain.NewCoin("ugnot", RAFFLE_TIP)))
 	testing.SetRealm(testing.NewUserRealm(creator))
 
-	bellID := CreateRaffle(cross(cur), "coin-flow raffle", time.Now().Add(time.Minute))
+	bellID := CreateRaffleIn(cross(cur), "coin-flow raffle", 60)
 
 	testing.IssueCoins(raffleAddress, chain.NewCoins(chain.NewCoin("ugnot", TICKET_PRICE)))
 	testing.SetOriginCaller(buyer)

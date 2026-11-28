@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       step:
-        description: "address: show deployment wallet and balance; deploy: deploy all realms"
+        description: "address: show deployment wallet and balance; deploy: deploy Bellringer and the versioned demo realms"
         required: true
         type: choice
         options:
@@ -315,7 +315,7 @@ jobs:
 
           # Dependency order: demo realms import Bellringer.
           deploy_package bellringer
-          deploy_package lastorders
-          deploy_package questtimer
+          deploy_package lastorders_v2
+          deploy_package questtimer_v2
 
           printf '\nSet this Actions repository variable exactly:\nBELLRINGER_PATH=gno.land/r/%s/bellringer\n' "$ADDRESS"

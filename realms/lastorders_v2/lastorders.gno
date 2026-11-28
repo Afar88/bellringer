@@ -1,4 +1,4 @@
-package lastorders
+package lastorders_v2
 
 import (
 	"chain"
@@ -34,6 +34,10 @@ func CreateRaffle(cur realm, label string, closesAt time.Time) string {
 	if !cur.Previous().IsUserCall() {
 		panic("raffle creation must be a direct user call")
 	}
+	return createRaffle(cur, label, closesAt)
+}
+
+func createRaffle(cur realm, label string, closesAt time.Time) string {
 	if raffle.Status == "Open" {
 		panic("close the active raffle before creating another")
 	}
@@ -60,15 +64,26 @@ func CreateRaffle(cur realm, label string, closesAt time.Time) string {
 
 // CreateRaffleIn accepts a relative delay, which is easier to use in gnoweb forms.
 func CreateRaffleIn(cur realm, label string, closesInSeconds int64) string {
+	runtime.AssertOriginCall()
+	if !cur.Previous().IsUserCall() {
+		panic("raffle creation must be a direct user call")
+	}
 	if closesInSeconds < 30 || closesInSeconds > 604800 {
 		panic("close delay must be between 30 seconds and 7 days")
 	}
-	return CreateRaffle(cur, label, time.Now().Add(time.Duration(closesInSeconds)*time.Second))
+	return createRaffle(cur, label, time.Now().Add(time.Duration(closesInSeconds)*time.Second))
 }
 
 // BuyTicket requires exactly 10000ugnot (0.01 GNOT) and records the original signer.
 func BuyTicket(cur realm, bellID string) {
 	runtime.AssertOriginCall()
+	if !cur.Previous().IsUserCall() {
+		panic("BuyTicket must be called directly by a user")
+	}
+	buyTicket(cur, bellID)
+}
+
+func buyTicket(cur realm, bellID string) {
 	if raffle.Status != "Open" || raffle.BellID != bellID {
 		panic("raffle is not open")
 	}
@@ -86,9 +101,14 @@ func BuyTicket(cur realm, bellID string) {
 
 // Close is the public no-argument action called by the keeper after the deadline.
 func Close(cur realm) {
+	runtime.AssertOriginCall()
 	if !cur.Previous().IsUserCall() {
 		panic("Close must be triggered by a user/keeper transaction")
 	}
+	closeRaffle(cur)
+}
+
+func closeRaffle(cur realm) {
 	if raffle.Status != "Open" {
 		panic("no open raffle")
 	}
