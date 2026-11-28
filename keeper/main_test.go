@@ -2,6 +2,14 @@ package main
 
 import "testing"
 
+func TestNormalizeMnemonicAndRecoveryInput(t *testing.T) {
+	got := recoveryInput("  alpha   beta\n gamma  \r\n")
+	want := "alpha beta gamma\n\n\n"
+	if got != want {
+		t.Fatalf("recovery input = %q, want %q", got, want)
+	}
+}
+
 func TestParseQueue(t *testing.T) {
 	got, err := parseQueue("1|gno.land/r/g1abc/lastorders|Close\n2|gno.land/r/g1abc/questtimer|Expire\n")
 	if err != nil {
