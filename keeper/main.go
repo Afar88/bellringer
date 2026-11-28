@@ -98,7 +98,7 @@ func run(parent context.Context) error {
 	var failures []error
 	for _, call := range calls {
 		log.Printf("ringing bell %s by calling %s.%s", call.ID, call.Target, call.Action)
-		out, err := command(ctx, binary, nil,
+		out, err := command(ctx, binary, strings.NewReader("\\n"),
 			"maketx", "call",
 			"-pkgpath", call.Target,
 			"-func", call.Action,
@@ -106,6 +106,8 @@ func run(parent context.Context) error {
 			"-gas-wanted", "3000000",
 			"-chainid", chainID,
 			"-remote", rpc,
+			"-broadcast",
+			"-insecure-password-stdin",
 			"bellringer-keeper",
 			"--home", keyHome)
 		if err != nil {
