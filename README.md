@@ -32,7 +32,7 @@ Open **Actions → Demo → Run workflow**. The workflow uses the funded `GNO_MN
 
 ### Demo transaction proof
 
-The end-to-end Onyx Demo has completed successfully. The workflow run retains the transaction hashes and verification output for the signed transactions and final state. Open [GitHub Actions → Demo runs](https://github.com/Afar88/bellringer/actions/workflows/demo.yml) and select the successful run to inspect or copy the hashes. A permanent human-readable record is maintained in [`DEMO_RESULTS.md`](./DEMO_RESULTS.md).
+The Demo's success is **not yet confirmed**. See [`DEMO_RESULTS.md`](./DEMO_RESULTS.md) for the current status and follow the [Demo workflow runs](https://github.com/Afar88/bellringer/actions/workflows/demo.yml) to inspect the latest run.
 
 ### Two-minute try-it guide
 
