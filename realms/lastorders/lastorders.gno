@@ -34,6 +34,10 @@ func CreateRaffle(cur realm, label string, closesAt time.Time) string {
 	if !cur.Previous().IsUserCall() {
 		panic("raffle creation must be a direct user call")
 	}
+	return createRaffle(cur, label, closesAt)
+}
+
+func createRaffle(cur realm, label string, closesAt time.Time) string {
 	if raffle.Status == "Open" {
 		panic("close the active raffle before creating another")
 	}
@@ -60,10 +64,14 @@ func CreateRaffle(cur realm, label string, closesAt time.Time) string {
 
 // CreateRaffleIn accepts a relative delay, which is easier to use in gnoweb forms.
 func CreateRaffleIn(cur realm, label string, closesInSeconds int64) string {
+	runtime.AssertOriginCall()
+	if !cur.Previous().IsUserCall() {
+		panic("raffle creation must be a direct user call")
+	}
 	if closesInSeconds < 30 || closesInSeconds > 604800 {
 		panic("close delay must be between 30 seconds and 7 days")
 	}
-	return CreateRaffle(cur, label, time.Now().Add(time.Duration(closesInSeconds)*time.Second))
+	return createRaffle(cur, label, time.Now().Add(time.Duration(closesInSeconds)*time.Second))
 }
 
 // BuyTicket requires exactly 10000ugnot (0.01 GNOT) and records the original signer.
