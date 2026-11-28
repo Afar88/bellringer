@@ -54,18 +54,37 @@ jobs:
             exit 1
           fi
 
-          # Mask before passing the phrase to any process. Never echo it or put it
-          # in an argument; stdin is used for the recovery prompts.
+          # Normalize whitespace without displaying the secret. Newlines and
+          # carriage returns become spaces, repeated whitespace collapses, and
+          # leading/trailing whitespace is stripped.
+          GNO_MNEMONIC="$(printf '%s' "$GNO_MNEMONIC" | tr '\r\n' '  ' | sed -E 's/[[:space:]]+/ /g; s/^ //; s/ $//')"
+          if [[ -z "$GNO_MNEMONIC" ]]; then
+            echo "::error::GNO_MNEMONIC is empty after whitespace normalization."
+            exit 1
+          fi
+
+          # Mask the normalized phrase before passing it to any process. Never
+          # echo it or put it in an argument; stdin is used for recovery prompts.
           printf '::add-mask::%s\n' "$GNO_MNEMONIC"
 
           KEY_HOME="$(mktemp -d)"
           trap 'rm -rf "$KEY_HOME"' EXIT
           umask 077
 
-          if ! printf '\n\n%s\n' "$GNO_MNEMONIC" | "$GNOKEY" add --recover "$DEPLOY_KEY_NAME" --home "$KEY_HOME" -insecure-password-stdin -quiet >/dev/null 2>&1; then
-            echo "::error::Wallet recovery failed. Check that GNO_MNEMONIC is the correct recovery phrase."
-            exit 1
+          # gnokey v1.8.0 reads the mnemonic first, then the two empty password
+          # prompts. Capture its diagnostics so failures are readable while the
+          # mask above protects the phrase if gnokey ever echoes it.
+          if RECOVERY_OUTPUT="$(printf '%s\n\n\n' "$GNO_MNEMONIC" | "$GNOKEY" add --recover "$DEPLOY_KEY_NAME" --home "$KEY_HOME" -insecure-password-stdin -quiet 2>&1)"; then
+            :
+          else
+            RECOVERY_STATUS=$?
+            if [[ -n "$RECOVERY_OUTPUT" ]]; then
+              printf '%s\n' "$RECOVERY_OUTPUT" >&2
+            fi
+            echo "::error::Wallet recovery failed (gnokey exit code $RECOVERY_STATUS)."
+            exit "$RECOVERY_STATUS"
           fi
+          unset RECOVERY_OUTPUT
 
           KEY_LIST="$("$GNOKEY" list --home "$KEY_HOME" 2>/dev/null)"
           ADDRESS="$(printf '%s\n' "$KEY_LIST" | awk -v key="$DEPLOY_KEY_NAME" '$0 ~ key { for (i = 1; i <= NF; i++) if ($i == "addr:") { print $(i + 1); exit } }')"
