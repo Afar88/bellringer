@@ -2,21 +2,21 @@
 
 ## Status
 
-**End-to-end Onyx demo: successful** (reported after the deployment and Demo workflow were run).
+**Demo outcome: failed / not yet verified as successful.**
 
-This record preserves the outcome in the repository, so the demo is easy to find even after GitHub Actions log retention expires. The original workflow run remains the source for exact transaction hashes and timestamps.
+The repository owner reported that the Demo workflow failed. This document must not be used as proof of a successful end-to-end demo until the failing run is inspected, the cause is fixed, and a new run completes successfully.
 
-## What the Demo verified
+## What the Demo is intended to verify
 
-- Demo wallet recovered and matched the expected deployed namespace.
-- Bellringer, Last Orders v2, and Quest Timer v2 were confirmed live.
-- A raffle was created.
-- A raffle ticket was purchased.
-- A quest was posted.
-- The keeper executed both due actions.
-- Both Bell Tower records reached **Rung**.
-- Raffle status ended at **Closed**.
-- Quest status ended at **Expired**.
+- Demo wallet recovery matches the expected namespace.
+- Bellringer, Last Orders v2, and Quest Timer v2 are live.
+- A raffle is created and a ticket is purchased.
+- A quest is posted.
+- The keeper executes both due actions.
+- Both Bell Tower records reach **Rung**.
+- Raffle ends **Closed** and quest ends **Expired**.
+
+These are intended checks—not confirmed outcomes of the failed run.
 
 ## Onyx package links
 
@@ -24,14 +24,14 @@ This record preserves the outcome in the repository, so the demo is easy to find
 - Last Orders v2: https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v2
 - Quest Timer v2: https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v2
 
+## Failed run
+
+The failing workflow run link and exact failure message have not yet been captured in this record. Add them after inspecting the run logs.
+
 ## Transaction hashes
 
-Exact transaction hashes are **not copied into this record yet**. They are available in the successful Demo workflow run's logs and job summary:
+No transaction hashes are recorded here yet. Do not treat any hashes from older deployment runs as receipts for this failed Demo.
 
-https://github.com/Afar88/bellringer/actions/workflows/demo.yml
+## Next steps
 
-Copy them from that run before treating this document as a full transaction-level receipt.
-
-## Re-run the Demo
-
-Repository → **Actions** → **Demo** → **Run workflow**. The workflow validates the deployed package paths, creates the raffle and ticket, posts the quest, waits for deadlines, runs the keeper, and asserts the final on-chain states.
+Open [Demo workflow runs](https://github.com/Afar88/bellringer/actions/workflows/demo.yml), select the failed run, and inspect the first failing step. Fix that cause, then rerun the Demo and record its actual final state and transaction hashes.
