@@ -136,9 +136,9 @@ export GNO_CHAIN_ID=onyx-1
 export GNO_RPC=https://rpc.onyx.testnets.gno.land:443
 export GNO_KEY=your-key-name
 
-gnokey maketx addpkg -pkgpath "gno.land/r/<your-g1-address>/bellringer" -pkgdir ./realms/bellringer -gas-fee 5000ugnot -gas-wanted 8000000 -chainid "$GNO_CHAIN_ID" -remote "$GNO_RPC" "$GNO_KEY"
-gnokey maketx addpkg -pkgpath "gno.land/r/<your-g1-address>/lastorders" -pkgdir ./realms/lastorders -gas-fee 5000ugnot -gas-wanted 8000000 -chainid "$GNO_CHAIN_ID" -remote "$GNO_RPC" "$GNO_KEY"
-gnokey maketx addpkg -pkgpath "gno.land/r/<your-g1-address>/questtimer" -pkgdir ./realms/questtimer -gas-fee 5000ugnot -gas-wanted 8000000 -chainid "$GNO_CHAIN_ID" -remote "$GNO_RPC" "$GNO_KEY"
+gnokey maketx addpkg -pkgpath "gno.land/r/<your-g1-address>/bellringer" -pkgdir ./realms/bellringer -gas-fee 8000ugnot -gas-wanted 8000000 -chainid "$GNO_CHAIN_ID" -remote "$GNO_RPC" "$GNO_KEY"
+gnokey maketx addpkg -pkgpath "gno.land/r/<your-g1-address>/lastorders" -pkgdir ./realms/lastorders -gas-fee 8000ugnot -gas-wanted 8000000 -chainid "$GNO_CHAIN_ID" -remote "$GNO_RPC" "$GNO_KEY"
+gnokey maketx addpkg -pkgpath "gno.land/r/<your-g1-address>/questtimer" -pkgdir ./realms/questtimer -gas-fee 8000ugnot -gas-wanted 8000000 -chainid "$GNO_CHAIN_ID" -remote "$GNO_RPC" "$GNO_KEY"
 ~~~
 
 Wait for each package to be enabled before deploying the next one. The deployment wallet pays gas and storage deposits for all three packages. Storage deposit requirements vary with compiled package size and current chain parameters; keep extra faucet funds available.
