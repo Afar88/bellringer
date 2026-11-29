@@ -227,7 +227,7 @@ jobs:
               echo "::warning::Simulation command failed for $label; checking its output for a gas recommendation."
             fi
             printf 'Simulation output for %s:\n%s\n' "$label" "$simulation_output"
-            suggested_gas="$(printf '%s\n' "$simulation_output" | grep -Eo 'suggested gas-wanted[^:]*:[[:space:]]*[0-9]+' | sed -E 's/.*:[[:space:]]*([0-9]+)$/\1/' | tail -n 1)"
+            suggested_gas="$(printf '%s\n' "$simulation_output" | sed -nE 's/.*suggested gas-wanted[^:]*:[[:space:]]*([0-9]+).*/\1/p' | tail -n 1)"
             if [[ "$suggested_gas" =~ ^[0-9]+$ ]]; then
               gas_wanted="$(gas_with_margin "$suggested_gas")"
             else
