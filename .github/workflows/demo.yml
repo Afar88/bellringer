@@ -281,7 +281,7 @@ jobs:
               /^data:/ { sub(/^data:[[:space:]]*/, ""); print; found=1; next }
               found { print }
             ')"
-            value="$(jq -r 'if (.results | type) == "array" and (.results | length) > 0 and (.results[0].V | type) == "object" then (.results[0].V.value // "") else error("missing qeval value") end' <<< "$payload")" || {
+            value="$(jq -r 'if type == "array" and length > 0 then (.[0].V.value // "") elif (.results | type) == "array" and (.results | length) > 0 then (.results[0].V.value // "") else error("missing qeval value") end' <<< "$payload")" || {
               printf 'Unexpected qeval_json response for %s:\n%s\n' "$expression" "$response" >&2
               return 1
             }
@@ -436,7 +436,7 @@ jobs:
               /^data:/ { sub(/^data:[[:space:]]*/, ""); print; found=1; next }
               found { print }
             ')"
-            value="$(jq -er '.results[0].V.value' <<< "$payload")" || {
+            value="$(jq -r 'if type == "array" and length > 0 then (.[0].V.value // "") elif (.results | type) == "array" and (.results | length) > 0 then (.results[0].V.value // "") else error("missing qeval value") end' <<< "$payload")" || {
               printf 'Unexpected qeval_json response for %s:\n%s\n' "$expression" "$response" >&2
               return 1
             }
