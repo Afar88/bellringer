@@ -225,8 +225,8 @@ jobs:
             simulation_output=""
             if ! simulation_output="$(printf '\n' | "$GNOKEY" "${simulation_args[@]}" 2>&1)"; then
               echo "::warning::Simulation command failed for $label; checking its output for a gas recommendation."
-              printf '%s\n' "$simulation_output" >&2
             fi
+            printf 'Simulation output for %s:\n%s\n' "$label" "$simulation_output"
             suggested_gas="$(printf '%s\n' "$simulation_output" | sed -nE 's/.*suggested gas-wanted[^:]*:[[:space:]]*([0-9]+).*/\1/p' | tail -n 1)"
             if [[ "$suggested_gas" =~ ^[0-9]+$ ]]; then
               gas_wanted="$(gas_with_margin "$suggested_gas")"
@@ -298,6 +298,7 @@ jobs:
             exit 1
           fi
           printf 'Raffle bell ID: %s\n' "$RAFFLE_BELL_ID"
+          printf 'RAFFLE_BELL_ID=%s\n' "$RAFFLE_BELL_ID" >> "$GITHUB_ENV"
 
           call_realm "Raffle ticket purchase" "$LASTORDERS_PATH" BuyTicket 10000ugnot "$RAFFLE_BELL_ID"
 
@@ -311,6 +312,7 @@ jobs:
             exit 1
           fi
           printf 'Quest bell ID: %s\n' "$QUEST_BELL_ID"
+          printf 'QUEST_BELL_ID=%s\n' "$QUEST_BELL_ID" >> "$GITHUB_ENV"
 
           {
             echo "### gnoweb links"
