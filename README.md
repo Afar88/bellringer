@@ -32,13 +32,15 @@ Open **Actions → Demo → Run workflow**. The workflow uses the funded `GNO_MN
 
 ### Demo transaction hashes
 
-Paste the hashes printed by the successful **Demo** run here:
+The successful Onyx run is [Demo run #6](https://github.com/Afar88/bellringer/actions/runs/46244948389), using main commit `a875daca`. It created Bell IDs 3 and 4, purchased a raffle ticket, posted a quest, and ran the keeper. Final verified states: raffle bell 3 and quest bell 4 were **Rung**, the raffle was **Closed**, and the quest was **Expired**.
 
-- Raffle creation: `[PASTE TX HASH]`
-- Raffle ticket purchase: `[PASTE TX HASH]`
-- Quest posting: `[PASTE TX HASH]`
-- Keeper rings raffle bell: `[PASTE TX HASH]`
-- Keeper expires quest bell: `[PASTE TX HASH]`
+- Raffle creation: `1I3PlMSg+dMlRIoVuAAOvr+X+cEcVeRJW5VJtDVysbk=`
+- Raffle ticket purchase: `qjZ2KWaAUjRqQyrboxUNgTv0FbWMIXjatwcpfu33Y2k=`
+- Quest posting: `hHwCB23bQw4c2CuT7bUf5CmNomugyi041z7s1Rw0+Zw=`
+- Keeper rings raffle bell 3: `T1ElAg7bbNeGl/qXyRI7SWpQk1AJ6SKqfLTtdhFVhQs=`
+- Keeper expires quest bell 4: `bm0PKeN424Zwy7ASFN0u5y4+UanYbNQC5oblje//UYw=`
+
+See [DEMO_RESULTS.md](./DEMO_RESULTS.md) for the detailed record and notes.
 
 ### Two-minute try-it guide
 
