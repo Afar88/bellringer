@@ -99,7 +99,7 @@ flowchart TD
 - realms/lastorders_v2: versioned single-active-round ticket raffle and demo-only pseudo-random winner selection.
 - realms/questtimer_v2: versioned single-active-quest reward escrow, completion, expiry, and refund.
 - keeper: Go polling bot. It reads the read-only DueBellQueue view and calls each registered target action.
-- .github/workflows/keeper.yml: manual one-shot keeper fallback; KEEPER_MNEMONIC is read only from GitHub Secrets.
+- .github/workflows/keeper.yml: five-minute scheduled and manual one-shot fallback; disable its schedule before starting the always-on daemon. KEEPER_MNEMONIC is read only from GitHub Secrets.
 - .github/workflows/ci.yml: Gno formatting/lint/tests plus Go keeper tests.
 
 ## Low-latency keeper deployment
@@ -117,7 +117,7 @@ The GitHub Actions scheduler starts workflows on a five-minute cadence. For near
    - `GNOLAND_RPC`: `https://rpc.onyx.testnets.gno.land:443`
    - `BELLRINGER_PATH`: `gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer`
 3. Deploy exactly **one** worker instance. Multiple workers sharing one keeper account can race its account sequence.
-4. Keep the GitHub Actions keeper workflow for manual one-shot runs only. Its five-minute schedule is disabled to prevent it racing the always-on worker.
+4. The five-minute GitHub Actions schedule remains enabled as a fallback until the daemon is actually deployed. Before starting the always-on daemon, disable the schedule (keep workflow_dispatch for manual one-shot runs) so two keepers never submit transactions with the same wallet.
 
 The worker needs an always-on background-worker compute plan; Render's free services do not include background workers. Check the current [Render compute pricing](https://render.com/pricing) before creating the service. Do not paste a mnemonic into this repository or its workflow inputs.
 
