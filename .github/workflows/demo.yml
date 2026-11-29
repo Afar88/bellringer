@@ -297,25 +297,6 @@ jobs:
           # Resume a matching open demo instead of trying to create a duplicate
           # after a workflow interruption. Never adopt or mutate another user's
           # active raffle/quest.
-          query_string() {
-            local expression="$1"
-            local response payload value
-            response="$("$GNOKEY" query vm/qeval_json --data "$expression" -remote "$GNOLAND_RPC" 2>&1)" || {
-              printf '%s\n' "$response" >&2
-              echo "::error::Could not query Onyx expression: $expression"
-              return 1
-            }
-            payload="$(printf '%s\n' "$response" | awk '
-              /^data:/ { sub(/^data:[[:space:]]*/, ""); print; found=1; next }
-              found { print }
-            ')"
-            value="$(jq -r 'if (.results | type) == "array" and (.results | length) > 0 and (.results[0].V | type) == "object" then (.results[0].V.value // "") else error("missing qeval value") end' <<< "$payload")" || {
-              printf 'Unexpected qeval_json response for %s:\n%s\n' "$expression" "$response" >&2
-              return 1
-            }
-            printf '%s' "$value"
-          }
-
           RAFFLE_STATUS="$(query_string "$LASTORDERS_PATH.GetRaffle().Status")"
           RAFFLE_BELL_ID=""
           case "$RAFFLE_STATUS" in
