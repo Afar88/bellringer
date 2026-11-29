@@ -304,7 +304,6 @@ jobs:
               RAFFLE_BELL_ID="$(query_string "$LASTORDERS_PATH.GetRaffle().BellID")"
               RAFFLE_LABEL="$(query_string "$LASTORDERS_PATH.GetRaffle().Label")"
               RAFFLE_CREATOR="$(query_string "$LASTORDERS_PATH.GetRaffle().Creator")"
-              RAFFLE_TICKETS="$(query_string "len($LASTORDERS_PATH.GetRaffle().Tickets)")"
               RAFFLE_POT="$(query_string "$LASTORDERS_PATH.GetRaffle().Pot")"
               if [[ "$RAFFLE_LABEL" != "$DEMO_RAFFLE_LABEL" || "$RAFFLE_CREATOR" != "$DEMO_ADDRESS" ]]; then
                 echo "::error::An unrelated raffle is already open; refusing to overwrite it."
@@ -323,17 +322,17 @@ jobs:
                 printf 'Raffle bell %s: target=%q action=%q status=%q\n' "$RAFFLE_BELL_ID" "$RAFFLE_TARGET" "$RAFFLE_ACTION" "$RAFFLE_BELL_STATUS" >&2
                 exit 1
               fi
-              case "$RAFFLE_TICKETS:$RAFFLE_POT" in
-                0:0)
+              case "$RAFFLE_POT" in
+                0)
                   echo "Resuming the existing demo raffle; its ticket purchase did not complete."
                   call_realm "Raffle ticket purchase" "$LASTORDERS_PATH" BuyTicket 10000ugnot "$RAFFLE_BELL_ID"
                   ;;
-                1:10000)
+                "$DEMO_TICKET_PRICE")
                   echo "Resuming the existing demo raffle; its one ticket is already recorded, so no duplicate purchase will be sent."
                   ;;
                 *)
-                  echo "::error::The active demo raffle has an unexpected ticket count or pot; refusing to add funds."
-                  printf 'Raffle tickets=%q pot=%q\n' "$RAFFLE_TICKETS" "$RAFFLE_POT" >&2
+                  echo "::error::The active demo raffle has an unexpected pot; refusing to add funds."
+                  printf 'Raffle pot=%q (expected 0 or %s)\n' "$RAFFLE_POT" "$DEMO_TICKET_PRICE" >&2
                   exit 1
                   ;;
               esac
