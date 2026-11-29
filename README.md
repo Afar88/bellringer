@@ -1,5 +1,42 @@
 # Bellringer
 
+
+## Quickstart: 3 lines
+
+Import the deployed Bellringer realm and the Gno packages used below. Keep the returned `bellID` in your realm state (declare it once for this one-job example, or store it per job).
+
+~~~go
+banker.NewBanker(banker.BankerTypeRealmSend, cur).SendCoins(cur.Address(), chain.PackageAddress("gno.land/r/<bellringer-address>/bellringer"), chain.NewCoins(chain.NewCoin("ugnot", tip)))
+bellID = bellringer.ScheduleFromRealm(cross(cur), "escrow settlement", dueAt, cur.PkgPath(), "Settle", tip)
+func Settle(cur realm) { bellringer.Ring(cross(cur), bellID) }
+~~~
+
+### What happens
+
+1. **Schedule:** your realm transfers the positive GNOT tip to the Bellringer realm, then calls `ScheduleFromRealm`. Bellringer records the due time, your realm path, the public action name, and the reserved tip.
+2. **Keeper rings:** the keeper reads `DueBellQueue` and submits a transaction calling your target action after it is due. The current keeper calls public target actions with no explicit arguments.
+3. **Your function runs:** `Settle` checks your escrow's own state and deadline, then calls `Ring(cross(cur), bellID)`. Bellringer verifies that the caller is the registered target realm, the bell is due and still waiting, and pays the reserved tip to the signer of that successful transaction.
+
+The three lines show the three integration operations. The imports, persisted `bellID`, and your function's business rules remain part of your realm.
+
+### Common mistakes to avoid
+
+- **Skipping the transfer:** `ScheduleFromRealm` does not pull funds from another realm. Transfer the exact positive tip from your realm first; use `BankerTypeRealmSend` and the same amount in `ScheduleFromRealm`.
+- **Registering the wrong target:** use `cur.PkgPath()` for the target. The scheduling call must come from that exact realm, and `Ring` must later be called from it too.
+- **Using a private or parameterized action:** the current keeper calls a public, exported action with no explicit arguments. The action name must match exactly (for example, `Settle`).
+- **Losing the bell ID:** persist the returned ID with the job. The sample keeps one ID only; a realm with multiple jobs should store one ID per job.
+- **Ringing too early or twice:** `Ring` only succeeds at or after the due time and only once. Validate your own escrow/auction/quest state inside the target action. For an early completion, use `CancelFromRealm` before the deadline.
+- **Confusing the two scheduling APIs:** `Schedule` is for a direct user call with GNOT attached to that call. Realm integrations use a realm transfer followed by `ScheduleFromRealm`.
+
+### Example use cases
+
+- **Raffle close — implemented demo:** `realms/lastorders_v2` schedules `Close`; the keeper-triggered action closes the round and distributes the demo pot. Its predictable demo winner selection is not suitable for valuable prizes.
+- **Quest expiry — implemented demo:** `realms/questtimer_v2` schedules `Expire`; the action expires the quest and refunds the poster.
+- **Escrow release or refund — example use case only:** an escrow realm could schedule a settlement check, then release funds or refund them according to its own conditions. This repository does not include a general-purpose escrow realm.
+- **Auction close — example use case only:** an auction realm could close bidding and settle the winning bid or return funds according to its own rules. This repository does not include an auction realm.
+
+See [the minimal hello_bell example](./examples/hello_bell) for the end-to-end scheduling and keeper-payout test.
+
 Live on Gno.land testnet (Onyx). Every link below is a real transaction from the Demo run on 2026-11-29.
 
 ## For the judges
@@ -9,16 +46,6 @@ Bellringer is a keeper-reward scheduling realm for Gno.land. Realms escrow a sma
 ### The problem
 
 A blockchain does not wake itself up: escrows, quests, raffles, auctions, and other realms can store deadlines, but they need an external transaction to make the deadline transition happen. Bellringer turns that missing transaction into an open, tip-funded keeper job with an auditable on-chain record.
-
-### Integrate in three lines
-
-~~~go
-banker.NewBanker(banker.BankerTypeRealmSend, cur).SendCoins(cur.Address(), chain.PackageAddress("gno.land/r/<address>/bellringer"), chain.NewCoins(chain.NewCoin("ugnot", tip)))
-bellID := bellringer.ScheduleFromRealm(cross(cur), "settle escrow", dueAt, cur.PkgPath(), "Settle", tip)
-// In Settle(cur realm): bellringer.Ring(cross(cur), bellID)
-~~~
-
-The first line is the target realm transferring its own GNOT to Bellringer. The third line is executed by the target realm's public crossing action; Bellringer checks that the immediate previous realm is exactly the registered target.
 
 ### Deployed realms
 
@@ -98,6 +125,7 @@ flowchart TD
 - realms/bellringer: stateful scheduler, escrow accounting, access checks, queries, and Bell Tower render.
 - realms/lastorders_v2: versioned single-active-round ticket raffle and demo-only pseudo-random winner selection.
 - realms/questtimer_v2: versioned single-active-quest reward escrow, completion, expiry, and refund.
+- examples/hello_bell: minimal target realm integration example and keeper-tip payout test.
 - keeper: Go polling bot. It reads the read-only DueBellQueue view and calls each registered target action.
 - .github/workflows/keeper.yml: triggered every minute by the external cron-job.org timer, with its native five-minute GitHub Actions schedule retained as backup; `workflow_dispatch` supports manual one-shot runs. Keep the five-minute schedule enabled and unchanged. `KEEPER_MNEMONIC` is read only from GitHub Secrets.
 - .github/workflows/ci.yml: Gno formatting/lint/tests plus Go keeper tests.
@@ -132,13 +160,13 @@ The poller is sequential. It validates every target path and action name before 
 
 ## Add Bellringer to another realm
 
-1. Replace the example namespace in this workspace with your wallet address using ./scripts/configure-namespace.sh g1.... Address-based namespaces require no registration; a named username namespace is not available on the current network.
-2. Import gno.land/r/<your-g1-address>/bellringer. Your realm must have a fixed, public, no-argument crossing function to run when the bell is due.
-3. In your scheduling function, require a user-originated call, transfer the exact tip from your realm with BankerTypeRealmSend to chain.PackageAddress("gno.land/r/<your-g1-address>/bellringer"), then call ScheduleFromRealm(cross(cur), label, dueAt, cur.PkgPath(), "YourAction", tip).
-4. In YourAction(cur realm), call bellringer.Ring(cross(cur), bellID). Persist the returned bell ID in your realm when you schedule it. For a successful early completion, call CancelFromRealm(cross(cur), bellID) before paying out your own escrow.
-5. Deploy Bellringer first, then your realm. Add a keeper with a funded wallet and set the keeper secret / repository variable.
+1. Import the exact deployed Bellringer realm path in your realm. The current Onyx demo instance is `gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer`; use the path for the Bellringer instance whose keeper service you intend to use.
+2. In a user-originated scheduling call, validate the request and attached tip, transfer that exact positive GNOT tip from your realm with `BankerTypeRealmSend`, and call `ScheduleFromRealm(cross(cur), label, dueAt, cur.PkgPath(), "YourAction", tip)`. Persist the returned bell ID with the job.
+3. Expose `YourAction(cur realm)` as a public no-argument action. Check your own state and deadline, then call `bellringer.Ring(cross(cur), bellID)`. For early completion, call `CancelFromRealm(cross(cur), bellID)` before settling your own funds.
 
-ScheduleFromRealm only accepts a call from code whose package path equals the target path; Bellringer also verifies that the immediate previous realm calling Ring matches that path. User-facing direct scheduling is available as Schedule with an attached GNOT tip.
+You do not need to operate a separate keeper when integrating with a Bellringer instance whose keeper is already running; that keeper watches the bells stored in that instance. A separate keeper is only needed when you operate a different Bellringer instance or want independent keeper redundancy.
+
+`ScheduleFromRealm` requires its immediate caller to be the target realm, and `Ring` applies the same target-realm check. User-facing direct scheduling is a separate API: `Schedule` accepts a direct user call with GNOT attached to that call.
 
 ## Deployment
 
