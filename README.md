@@ -92,6 +92,27 @@ flowchart TD
 - .github/workflows/keeper.yml: five-minute keeper schedule; KEEPER_MNEMONIC is read only from GitHub Secrets.
 - .github/workflows/ci.yml: Gno formatting/lint/tests plus Go keeper tests.
 
+## Low-latency keeper deployment
+
+The GitHub Actions scheduler starts workflows on a five-minute cadence. For near-real-time execution, run the keeper as one always-on Docker background worker instead. It recovers the wallet once, then checks `DueBellQueue` every **2 seconds** by default. The interval can be set from 1 to 30 seconds with `KEEPER_POLL_INTERVAL`; transient RPC failures trigger exponential backoff up to 30 seconds.
+
+### Render deployment
+
+1. Create a **Background Worker** connected to this repository and select the Docker runtime (the repository-root `Dockerfile`).
+2. Set these environment variables in the service dashboard:
+   - `KEEPER_MNEMONIC`: a dedicated keeper wallet mnemonic (store it as a secret).
+   - `KEEPER_MODE`: `daemon`
+   - `KEEPER_POLL_INTERVAL`: `2s`
+   - `GNOLAND_CHAIN_ID`: `onyx-1`
+   - `GNOLAND_RPC`: `https://rpc.onyx.testnets.gno.land:443`
+   - `BELLRINGER_PATH`: `gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer`
+3. Deploy exactly **one** worker instance. Multiple workers sharing one keeper account can race its account sequence.
+4. Keep the GitHub Actions keeper workflow for manual one-shot runs only. Its five-minute schedule is disabled to prevent it racing the always-on worker.
+
+The worker needs an always-on background-worker compute plan; Render's free services do not include background workers. Check the current [Render compute pricing](https://render.com/pricing) before creating the service. Do not paste a mnemonic into this repository or its workflow inputs.
+
+This reduces the scheduler's idle detection window from up to five minutes to roughly two seconds, plus RPC, simulation, block-inclusion, and chain-processing time. It does **not** guarantee that an on-chain action completes in two seconds.
+
 ## Keeper setup
 
 The keeper uses gnokey to query vm/qeval_json and send a no-argument MsgCall to each due target/action. It never stores a mnemonic in the repository.
