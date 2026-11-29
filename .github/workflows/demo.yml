@@ -281,36 +281,128 @@ jobs:
               /^data:/ { sub(/^data:[[:space:]]*/, ""); print; found=1; next }
               found { print }
             ')"
-            value="$(jq -er '.results[0].V.value' <<< "$payload")" || {
+            value="$(jq -r 'if type == "array" and length > 0 then (.[0].V.value // "") elif (.results | type) == "array" and (.results | length) > 0 then (.results[0].V.value // "") else error("missing qeval value") end' <<< "$payload")" || {
               printf 'Unexpected qeval_json response for %s:\n%s\n' "$expression" "$response" >&2
               return 1
             }
             printf '%s' "$value"
           }
 
-          call_realm "Raffle creation" "$LASTORDERS_PATH" CreateRaffleIn 5000ugnot "Bellringer judge demo" "180"
-          RAFFLE_BELL_ID="$CALL_RESULT"
-          if [[ -z "$RAFFLE_BELL_ID" ]]; then
-            RAFFLE_BELL_ID="$(query_string "$LASTORDERS_PATH.GetRaffle().BellID")"
-          fi
-          if [[ -z "$RAFFLE_BELL_ID" ]]; then
-            echo "::error::Could not read the raffle bell ID."
-            exit 1
-          fi
+          DEMO_RAFFLE_LABEL="Bellringer judge demo"
+          DEMO_QUEST_TITLE="Bellringer judge demo quest"
+          DEMO_QUEST_REWARD=1000
+          DEMO_TICKET_PRICE=10000
+
+          # The on-chain demo realms keep one raffle and one quest at a time.
+          # Resume a matching open demo instead of trying to create a duplicate
+          # after a workflow interruption. Never adopt or mutate another user's
+          # active raffle/quest.
+          RAFFLE_STATUS="$(query_string "$LASTORDERS_PATH.GetRaffle().Status")"
+          RAFFLE_BELL_ID=""
+          case "$RAFFLE_STATUS" in
+            Open)
+              RAFFLE_BELL_ID="$(query_string "$LASTORDERS_PATH.GetRaffle().BellID")"
+              RAFFLE_LABEL="$(query_string "$LASTORDERS_PATH.GetRaffle().Label")"
+              RAFFLE_CREATOR="$(query_string "$LASTORDERS_PATH.GetRaffle().Creator")"
+              RAFFLE_POT="$(query_string "$LASTORDERS_PATH.GetRaffle().Pot")"
+              if [[ "$RAFFLE_LABEL" != "$DEMO_RAFFLE_LABEL" || "$RAFFLE_CREATOR" != "$DEMO_ADDRESS" ]]; then
+                echo "::error::An unrelated raffle is already open; refusing to overwrite it."
+                printf 'Open raffle label=%q creator=%q bell=%q\n' "$RAFFLE_LABEL" "$RAFFLE_CREATOR" "$RAFFLE_BELL_ID" >&2
+                exit 1
+              fi
+              if [[ ! "$RAFFLE_BELL_ID" =~ ^[0-9]+$ ]]; then
+                echo "::error::The active demo raffle returned an invalid Bellringer ID."
+                exit 1
+              fi
+              RAFFLE_TARGET="$(query_string "$BELLRINGER_PATH.GetBell(\"$RAFFLE_BELL_ID\").Target")"
+              RAFFLE_ACTION="$(query_string "$BELLRINGER_PATH.GetBell(\"$RAFFLE_BELL_ID\").Action")"
+              RAFFLE_BELL_STATUS="$(query_string "$BELLRINGER_PATH.GetBell(\"$RAFFLE_BELL_ID\").Status")"
+              if [[ "$RAFFLE_TARGET" != "$LASTORDERS_PATH" || "$RAFFLE_ACTION" != "Close" || ( "$RAFFLE_BELL_STATUS" != "Waiting" && "$RAFFLE_BELL_STATUS" != "Due" ) ]]; then
+                echo "::error::The active demo raffle does not have its expected unsettled Close bell."
+                printf 'Raffle bell %s: target=%q action=%q status=%q\n' "$RAFFLE_BELL_ID" "$RAFFLE_TARGET" "$RAFFLE_ACTION" "$RAFFLE_BELL_STATUS" >&2
+                exit 1
+              fi
+              case "$RAFFLE_POT" in
+                0)
+                  echo "Resuming the existing demo raffle; its ticket purchase did not complete."
+                  call_realm "Raffle ticket purchase" "$LASTORDERS_PATH" BuyTicket 10000ugnot "$RAFFLE_BELL_ID"
+                  ;;
+                "$DEMO_TICKET_PRICE")
+                  echo "Resuming the existing demo raffle; its one ticket is already recorded, so no duplicate purchase will be sent."
+                  ;;
+                *)
+                  echo "::error::The active demo raffle has an unexpected pot; refusing to add funds."
+                  printf 'Raffle pot=%q (expected 0 or %s)\n' "$RAFFLE_POT" "$DEMO_TICKET_PRICE" >&2
+                  exit 1
+                  ;;
+              esac
+              echo "Reusing active demo raffle bell $RAFFLE_BELL_ID."
+              ;;
+            ""|Closed)
+              echo "No active raffle exists; creating a fresh demo raffle."
+              call_realm "Raffle creation" "$LASTORDERS_PATH" CreateRaffleIn 5000ugnot "$DEMO_RAFFLE_LABEL" "180"
+              RAFFLE_BELL_ID="$CALL_RESULT"
+              if [[ -z "$RAFFLE_BELL_ID" ]]; then
+                RAFFLE_BELL_ID="$(query_string "$LASTORDERS_PATH.GetRaffle().BellID")"
+              fi
+              if [[ ! "$RAFFLE_BELL_ID" =~ ^[0-9]+$ ]]; then
+                echo "::error::Could not read a valid raffle bell ID after creation."
+                exit 1
+              fi
+              call_realm "Raffle ticket purchase" "$LASTORDERS_PATH" BuyTicket 10000ugnot "$RAFFLE_BELL_ID"
+              ;;
+            *)
+              echo "::error::Unexpected raffle state '$RAFFLE_STATUS'; refusing to create another raffle."
+              exit 1
+              ;;
+          esac
           printf 'Raffle bell ID: %s\n' "$RAFFLE_BELL_ID"
           printf 'RAFFLE_BELL_ID=%s\n' "$RAFFLE_BELL_ID" >> "$GITHUB_ENV"
 
-          call_realm "Raffle ticket purchase" "$LASTORDERS_PATH" BuyTicket 10000ugnot "$RAFFLE_BELL_ID"
-
-          call_realm "Quest posting" "$QUESTTIMER_PATH" PostQuestIn 6000ugnot "Bellringer judge demo quest" "180" "1000"
-          QUEST_BELL_ID="$CALL_RESULT"
-          if [[ -z "$QUEST_BELL_ID" ]]; then
-            QUEST_BELL_ID="$(query_string "$QUESTTIMER_PATH.GetQuest().BellID")"
-          fi
-          if [[ -z "$QUEST_BELL_ID" ]]; then
-            echo "::error::Could not read the quest bell ID."
-            exit 1
-          fi
+          QUEST_STATUS="$(query_string "$QUESTTIMER_PATH.GetQuest().Status")"
+          QUEST_BELL_ID=""
+          case "$QUEST_STATUS" in
+            Open)
+              QUEST_BELL_ID="$(query_string "$QUESTTIMER_PATH.GetQuest().BellID")"
+              QUEST_TITLE="$(query_string "$QUESTTIMER_PATH.GetQuest().Title")"
+              QUEST_POSTER="$(query_string "$QUESTTIMER_PATH.GetQuest().Poster")"
+              QUEST_REWARD="$(query_string "$QUESTTIMER_PATH.GetQuest().Reward")"
+              if [[ "$QUEST_TITLE" != "$DEMO_QUEST_TITLE" || "$QUEST_POSTER" != "$DEMO_ADDRESS" || "$QUEST_REWARD" != "$DEMO_QUEST_REWARD" ]]; then
+                echo "::error::An unrelated quest is already open; refusing to overwrite it."
+                printf 'Open quest title=%q poster=%q reward=%q bell=%q\n' "$QUEST_TITLE" "$QUEST_POSTER" "$QUEST_REWARD" "$QUEST_BELL_ID" >&2
+                exit 1
+              fi
+              if [[ ! "$QUEST_BELL_ID" =~ ^[0-9]+$ ]]; then
+                echo "::error::The active demo quest returned an invalid Bellringer ID."
+                exit 1
+              fi
+              QUEST_TARGET="$(query_string "$BELLRINGER_PATH.GetBell(\"$QUEST_BELL_ID\").Target")"
+              QUEST_ACTION="$(query_string "$BELLRINGER_PATH.GetBell(\"$QUEST_BELL_ID\").Action")"
+              QUEST_BELL_STATUS="$(query_string "$BELLRINGER_PATH.GetBell(\"$QUEST_BELL_ID\").Status")"
+              if [[ "$QUEST_TARGET" != "$QUESTTIMER_PATH" || "$QUEST_ACTION" != "Expire" || ( "$QUEST_BELL_STATUS" != "Waiting" && "$QUEST_BELL_STATUS" != "Due" ) ]]; then
+                echo "::error::The active demo quest does not have its expected unsettled Expire bell."
+                printf 'Quest bell %s: target=%q action=%q status=%q\n' "$QUEST_BELL_ID" "$QUEST_TARGET" "$QUEST_ACTION" "$QUEST_BELL_STATUS" >&2
+                exit 1
+              fi
+              echo "Resuming active demo quest bell $QUEST_BELL_ID."
+              ;;
+            ""|Completed|Expired)
+              echo "No active quest exists; creating a fresh demo quest."
+              call_realm "Quest posting" "$QUESTTIMER_PATH" PostQuestIn 6000ugnot "$DEMO_QUEST_TITLE" "180" "$DEMO_QUEST_REWARD"
+              QUEST_BELL_ID="$CALL_RESULT"
+              if [[ -z "$QUEST_BELL_ID" ]]; then
+                QUEST_BELL_ID="$(query_string "$QUESTTIMER_PATH.GetQuest().BellID")"
+              fi
+              if [[ ! "$QUEST_BELL_ID" =~ ^[0-9]+$ ]]; then
+                echo "::error::Could not read a valid quest bell ID after posting."
+                exit 1
+              fi
+              ;;
+            *)
+              echo "::error::Unexpected quest state '$QUEST_STATUS'; refusing to post another quest."
+              exit 1
+              ;;
+          esac
           printf 'Quest bell ID: %s\n' "$QUEST_BELL_ID"
           printf 'QUEST_BELL_ID=%s\n' "$QUEST_BELL_ID" >> "$GITHUB_ENV"
 
@@ -344,7 +436,7 @@ jobs:
               /^data:/ { sub(/^data:[[:space:]]*/, ""); print; found=1; next }
               found { print }
             ')"
-            value="$(jq -er '.results[0].V.value' <<< "$payload")" || {
+            value="$(jq -r 'if type == "array" and length > 0 then (.[0].V.value // "") elif (.results | type) == "array" and (.results | length) > 0 then (.results[0].V.value // "") else error("missing qeval value") end' <<< "$payload")" || {
               printf 'Unexpected qeval_json response for %s:\n%s\n' "$expression" "$response" >&2
               return 1
             }
