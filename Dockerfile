@@ -14,7 +14,7 @@ RUN apk add --no-cache ca-certificates curl \
     && curl --fail --location --silent --show-error \
       "https://github.com/gnolang/gno/releases/download/${GNOKEY_VERSION}/gnokey_linux_amd64" \
       --output /usr/local/bin/gnokey \
-    && printf '%s  %s\n' "${GNOKEY_SHA256}" /usr/local/bin/gnokey | sha256sum --check --status \
+    && printf '%s  %s\n' "${GNOKEY_SHA256}" /usr/local/bin/gnokey | sha256sum -c \
     && chmod 0755 /usr/local/bin/gnokey \
     && /usr/local/bin/gnokey version 2>&1 | grep -F "${GNOKEY_VERSION}"
 
