@@ -7,20 +7,25 @@ WORKDIR /src/keeper
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/bellringer-keeper .
 
 # Install the exact gnokey release already used by the GitHub Actions workflows.
-FROM alpine:3.21 AS gnokey
+FROM debian:bookworm-slim AS gnokey
 ARG GNOKEY_VERSION=v1.8.0
 ARG GNOKEY_SHA256=e4134be62c6f57212ca4817d8f591fd489081fb52bc9391a91f6e73cbc33c9eb
-RUN apk add --no-cache ca-certificates curl \
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates coreutils curl \
+    && rm -rf /var/lib/apt/lists/* \
     && curl --fail --location --silent --show-error \
       "https://github.com/gnolang/gno/releases/download/${GNOKEY_VERSION}/gnokey_linux_amd64" \
       --output /usr/local/bin/gnokey \
     && printf '%s  %s\n' "${GNOKEY_SHA256}" /usr/local/bin/gnokey | sha256sum -c \
     && chmod 0755 /usr/local/bin/gnokey \
-    && /usr/local/bin/gnokey version 2>&1 | grep -F "${GNOKEY_VERSION}"
+    && /usr/local/bin/gnokey version 2>&1 | tee /tmp/gnokey-version \
+    && grep -F "${GNOKEY_VERSION}" /tmp/gnokey-version
 
 # Small runtime image; no compiler or build tools are shipped.
-FROM alpine:3.21
-RUN apk add --no-cache ca-certificates
+FROM debian:bookworm-slim
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=gnokey /usr/local/bin/gnokey /usr/local/bin/gnokey
 COPY --from=build /out/bellringer-keeper /usr/local/bin/bellringer-keeper
 
