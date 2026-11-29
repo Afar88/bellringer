@@ -59,7 +59,7 @@ You can deploy all three realms from GitHub Actions without installing `gnokey` 
 3. Fund that address with test GNOT at the [official faucet](https://faucet.gno.land).
 4. Run **Deploy Bellringer to Onyx** again with `step=deploy`. It configures the address namespace and deploys Bellringer, Last Orders v2, and Quest Timer v2 in dependency order. Already-live packages are skipped. The run prints transaction hashes and gnoweb links for submitted packages.
 5. The keeper already defaults to this deployment's Bellringer path. Keep your existing `BELLRINGER_PATH` variable unchanged; only set or change it when deploying under a different namespace.
-6. Open **Actions → Bellringer keeper → Run workflow** to test the keeper. It will also run every five minutes. By default it uses `GNO_MNEMONIC`; set `KEEPER_MNEMONIC` only when you want a separate keeper wallet to override it.
+6. Open **Actions → Bellringer keeper → Run workflow** for a manual one-shot keeper check. Automatic low-latency execution is provided by the always-on worker described below. By default the manual workflow uses `GNO_MNEMONIC`; set `KEEPER_MNEMONIC` only when you want a separate keeper wallet to override it.
 
 The deployment and keeper use the same wallet by default. Bellringer remains at its existing deployed path; only the raffle and quest realms use new versioned paths. Keep `GNO_MNEMONIC` private, do not paste it into an issue or workflow input, and fund the address shown by the `address` run before deploying.
 
@@ -89,7 +89,7 @@ flowchart TD
 - realms/lastorders_v2: versioned single-active-round ticket raffle and demo-only pseudo-random winner selection.
 - realms/questtimer_v2: versioned single-active-quest reward escrow, completion, expiry, and refund.
 - keeper: Go polling bot. It reads the read-only DueBellQueue view and calls each registered target action.
-- .github/workflows/keeper.yml: five-minute keeper schedule; KEEPER_MNEMONIC is read only from GitHub Secrets.
+- .github/workflows/keeper.yml: manual one-shot keeper fallback; KEEPER_MNEMONIC is read only from GitHub Secrets.
 - .github/workflows/ci.yml: Gno formatting/lint/tests plus Go keeper tests.
 
 ## Low-latency keeper deployment
