@@ -62,3 +62,5 @@ jobs:
           go-version: '1.23.x'
       - name: Test keeper
         run: cd keeper && go test ./...
+      - name: Build keeper Docker image
+        run: docker build --tag bellringer-keeper:test .
