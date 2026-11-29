@@ -10,9 +10,11 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"os/signal"
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -108,11 +110,15 @@ func simulateGasWanted(ctx context.Context, binary string, baseArgs []string, ch
 }
 
 func main() {
-	if err := run(context.Background()); err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 		log.Fatal(err)
 	}
 }
 
+// run recovers the key once, then either performs one poll (GitHub Actions) or
+// stays alive and polls continuously (an always-on worker).
 func run(parent context.Context) error {
 	mnemonic := normalizeMnemonic(os.Getenv("KEEPER_MNEMONIC"))
 	if mnemonic == "" {
@@ -132,11 +138,11 @@ func run(parent context.Context) error {
 	}
 	defer os.RemoveAll(keyHome)
 
-	ctx, cancel := context.WithTimeout(parent, 4*time.Minute)
+	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 
 	// Feed the mnemonic through stdin, never through command arguments or logs.
-	// The temporary keybase is private and deleted as soon as this poll ends.
+	// The temporary keybase is private and deleted when this process exits.
 	addInput := recoveryInput(mnemonic)
 	if out, err := command(ctx, binary, strings.NewReader(addInput),
 		"add", "--recover", "bellringer-keeper", "--home", keyHome,
@@ -144,6 +150,60 @@ func run(parent context.Context) error {
 		return fmt.Errorf("recover keeper key: %w: %s", err, strings.TrimSpace(out))
 	}
 
+	mode := strings.ToLower(strings.TrimSpace(envOr("KEEPER_MODE", "daemon")))
+	if mode == "once" {
+		pollCtx, pollCancel := context.WithTimeout(ctx, 4*time.Minute)
+		defer pollCancel()
+		return pollDueBells(pollCtx, binary, chainID, rpc, bellPath, keyHome)
+	}
+	if mode != "daemon" {
+		return fmt.Errorf("invalid KEEPER_MODE %q: expected daemon or once", mode)
+	}
+
+	interval, err := parsePollInterval(os.Getenv("KEEPER_POLL_INTERVAL"))
+	if err != nil {
+		return err
+	}
+	log.Printf("Bellringer keeper running continuously; poll interval=%s", interval)
+
+	consecutiveFailures := 0
+	for {
+		pollCtx, pollCancel := context.WithTimeout(ctx, 4*time.Minute)
+		err := pollDueBells(pollCtx, binary, chainID, rpc, bellPath, keyHome)
+		pollCancel()
+
+		if ctx.Err() != nil {
+			return nil
+		}
+
+		delay := interval
+		if err != nil {
+			consecutiveFailures++
+			delay = pollBackoff(interval, consecutiveFailures)
+			log.Printf("keeper poll failed (retrying in %s): %v", delay, err)
+		} else {
+			consecutiveFailures = 0
+		}
+
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+			return nil
+		case <-timer.C:
+		}
+	}
+}
+
+// pollDueBells runs one read/execute cycle. It is deliberately sequential:
+// every broadcast uses the same keeper account, so concurrent submissions
+// could race account sequence numbers and replace or invalidate transactions.
+func pollDueBells(ctx context.Context, binary, chainID, rpc, bellPath, keyHome string) error {
 	expr := fmt.Sprintf("%s.DueBellQueue(%d)", bellPath, defaultLimit)
 	queryOut, err := command(ctx, binary, nil,
 		"query", "vm/qeval_json", "--data", expr, "-remote", rpc)
@@ -155,7 +215,6 @@ func run(parent context.Context) error {
 		return fmt.Errorf("decode due bells: %w", err)
 	}
 	if len(calls) == 0 {
-		log.Print("No due bells")
 		return nil
 	}
 
@@ -221,6 +280,35 @@ func resolveBellringerPath(value string) (string, error) {
 		return "", fmt.Errorf("invalid Bellringer realm path %q", path)
 	}
 	return path, nil
+}
+
+func parsePollInterval(value string) (time.Duration, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 2 * time.Second, nil
+	}
+	interval, err := time.ParseDuration(value)
+	if err != nil {
+		return 0, fmt.Errorf("invalid KEEPER_POLL_INTERVAL %q: %w", value, err)
+	}
+	if interval < time.Second || interval > 30*time.Second {
+		return 0, fmt.Errorf("KEEPER_POLL_INTERVAL must be between 1s and 30s, got %s", interval)
+	}
+	return interval, nil
+}
+
+// pollBackoff caps transient-RPC-error retries so the keeper does not hammer
+// the node when it is unavailable. A healthy poll always returns to the
+// configured interval.
+func pollBackoff(base time.Duration, failures int) time.Duration {
+	delay := base
+	for i := 1; i < failures && delay < 30*time.Second; i++ {
+		delay *= 2
+	}
+	if delay > 30*time.Second {
+		return 30 * time.Second
+	}
+	return delay
 }
 
 func envOr(key, fallback string) string {

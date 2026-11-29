@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestNormalizeMnemonicAndRecoveryInput(t *testing.T) {
 	got := recoveryInput("  alpha   beta\n gamma  \r\n")
@@ -146,5 +149,45 @@ func TestGasWithMarginCapsAtTwentyMillion(t *testing.T) {
 	}
 	if got := gasWithMargin(20000000); got != maxGasWanted {
 		t.Fatalf("gasWithMargin(20000000) = %d, want %d", got, maxGasWanted)
+	}
+}
+
+func TestParsePollIntervalDefaultsToTwoSeconds(t *testing.T) {
+	got, err := parsePollInterval("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != 2*time.Second {
+		t.Fatalf("default poll interval = %s, want 2s", got)
+	}
+}
+
+func TestParsePollIntervalAcceptsConfiguredInterval(t *testing.T) {
+	got, err := parsePollInterval("5s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != 5*time.Second {
+		t.Fatalf("poll interval = %s, want 5s", got)
+	}
+}
+
+func TestParsePollIntervalRejectsUnsafeValues(t *testing.T) {
+	for _, value := range []string{"fast", "500ms", "31s"} {
+		if _, err := parsePollInterval(value); err == nil {
+			t.Fatalf("parsePollInterval(%q) should fail", value)
+		}
+	}
+}
+
+func TestPollBackoffCapsAtThirtySeconds(t *testing.T) {
+	if got := pollBackoff(2*time.Second, 1); got != 2*time.Second {
+		t.Fatalf("first retry delay = %s, want 2s", got)
+	}
+	if got := pollBackoff(2*time.Second, 4); got != 16*time.Second {
+		t.Fatalf("fourth retry delay = %s, want 16s", got)
+	}
+	if got := pollBackoff(2*time.Second, 8); got != 30*time.Second {
+		t.Fatalf("capped retry delay = %s, want 30s", got)
 	}
 }
