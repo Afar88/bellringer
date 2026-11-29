@@ -1,5 +1,7 @@
 # Bellringer
 
+Live on Gno.land testnet (Onyx). Every link below is a real transaction from the Demo run on 2026-11-29.
+
 ## For the judges
 
 Bellringer is a keeper-reward scheduling realm for Gno.land. Realms escrow a small GNOT tip when scheduling a deadline, and the first keeper that triggers the target realm's action after the deadline earns that tip.
@@ -30,15 +32,23 @@ All three realms are deployed on Onyx (chain ID `onyx-1`) under:
 
 Open **Actions → Demo → Run workflow**. The workflow uses the funded `GNO_MNEMONIC` Actions secret, creates a raffle and buys one ticket, posts a quest, waits four minutes, runs the keeper once, and verifies both Bell Tower records are `Rung` (with the raffle `Closed` and quest `Expired`). It prints the bell IDs, every transaction hash, and the three gnoweb links. The demo uses the raffle's fixed 5,000ugnot tip and 10,000ugnot ticket price, plus a 1,000ugnot quest reward and its fixed 5,000ugnot tip; transaction gas is additional.
 
-### Demo transaction hashes
+### Demo transaction proof
 
-The successful Onyx run is [Demo run #6](https://github.com/Afar88/bellringer/actions/runs/46244948389), using main commit `a875daca`. It created Bell IDs 3 and 4, purchased a raffle ticket, posted a quest, and ran the keeper. Final verified states: raffle bell 3 and quest bell 4 were **Rung**, the raffle was **Closed**, and the quest was **Expired**.
+The latest successful Onyx run is [Demo run #6](https://github.com/Afar88/bellringer/actions/runs/46244948389), completed on 2026-11-29. It created raffle bell **3** and quest bell **4**. The final Bell Tower status for both bells was **Rung**; the raffle ended **Closed** and the quest ended **Expired**.
 
-- Raffle creation: `1I3PlMSg+dMlRIoVuAAOvr+X+cEcVeRJW5VJtDVysbk=`
-- Raffle ticket purchase: `qjZ2KWaAUjRqQyrboxUNgTv0FbWMIXjatwcpfu33Y2k=`
-- Quest posting: `hHwCB23bQw4c2CuT7bUf5CmNomugyi041z7s1Rw0+Zw=`
-- Keeper rings raffle bell 3: `T1ElAg7bbNeGl/qXyRI7SWpQk1AJ6SKqfLTtdhFVhQs=`
-- Keeper expires quest bell 4: `bm0PKeN424Zwy7ASFN0u5y4+UanYbNQC5oblje//UYw=`
+| Step | What happened | Transaction |
+|---|---|---|
+| Raffle created | Created the raffle and scheduled Bell **3** in Bell Tower | [`1I3PlMSg+dMlRIoVuAAOvr+X+cEcVeRJW5VJtDVysbk=`](https://gnoscan.io/transactions/details?txhash=D48DCF94C4A0F9D325448A15B8000EBEBF97F9C11C55E4495B9549B43572B1B9&chainId=onyx-1) |
+| Ticket bought | Bought one ticket for raffle Bell **3** | [`qjZ2KWaAUjRqQyrboxUNgTv0FbWMIXjatwcpfu33Y2k=`](https://gnoscan.io/transactions/details?txhash=AA367629668052346A432ADBA3150D813BF415B58C2178DAB707297EEDF76369&chainId=onyx-1) |
+| Quest posted | Posted the quest and scheduled Bell **4** in Bell Tower | [`hHwCB23bQw4c2CuT7bUf5CmNomugyi041z7s1Rw0+Zw=`](https://gnoscan.io/transactions/details?txhash=847C02076DDB430E1CD82B93EDB51FE4298DA26BA0CA2D38D73EECD51C34F99C&chainId=onyx-1) |
+| Keeper rang raffle bell | Bell **3** became **Rung**; raffle **Closed**, winner paid, and keeper tip paid | [`T1ElAg7bbNeGl/qXyRI7SWpQk1AJ6SKqfLTtdhFVhQs=`](https://gnoscan.io/transactions/details?txhash=4F5125020EDB6CD78697FA97C9123B496A50935009E922AA7CB4ED761155850B&chainId=onyx-1) |
+| Keeper rang quest bell | Bell **4** became **Rung**; quest **Expired**, reward refunded, and keeper tip paid | [`bm0PKeN424Zwy7ASFN0u5y4+UanYbNQC5oblje//UYw=`](https://gnoscan.io/transactions/details?txhash=6E6D0F29E378DB8670CBB01214DD2EE72E3E51A9D86CD402E686E58DEFFF518C&chainId=onyx-1) |
+
+The gnoweb pages deployed and exercised by this run are:
+
+- [Bell Tower](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer)
+- [Last Orders Raffle v2](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v2)
+- [Quest Timer v2](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v2)
 
 See [DEMO_RESULTS.md](./DEMO_RESULTS.md) for the detailed record and notes.
 
