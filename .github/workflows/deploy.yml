@@ -358,4 +358,4 @@ jobs:
           deploy_package r lastorders_v4 ./realms/lastorders_v4
           deploy_package r questtimer_v4 ./realms/questtimer_v4
 
-          printf '\nThe keeper default is this Bell Tower. If the BELLRINGER_PATH Actions variable is set, it must be exactly:\nBELLRINGER_PATH=gno.land/r/%s/bellringer_v3\n' "$ADDRESS"
+          printf '\nThe keeper workflow rings this Bell Tower: gno.land/r/%s/bellringer_v3\n' "$ADDRESS"

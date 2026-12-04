@@ -132,7 +132,7 @@ See [DEMO_RESULTS.md](./DEMO_RESULTS.md) for the full record.
 1. Add your wallet's recovery phrase as the Actions secret `GNO_MNEMONIC`. The workflows mask it and pass it to `gnokey` on stdin.
 2. Run **Actions → Deploy Bellringer to Onyx** with `step=address` to see the wallet address and balance, then fund it at the [faucet](https://faucet.gno.land).
 3. Run it again with `step=deploy`. It rewrites the namespace to your address (`scripts/configure-namespace.sh`) and deploys `p/bellhelper`, `bellringer_v3`, `lastorders_v4` and `questtimer_v4` in that order, skipping any that are already live. Test files are left out of the on-chain packages; they run in CI. This repository's workflow refuses to deploy from any wallet except `g1lvrf…8g7e`. Change `EXPECTED_DEPLOYER` in a fork.
-4. The keeper's default path is this deployment's `bellringer_v3`. If the `BELLRINGER_PATH` Actions variable is set, it must be the `bellringer_v3` path of your deployment.
+4. The keeper workflow is pinned to this deployment's `bellringer_v3` path (the namespace script rewrites it for yours). It does not read a `BELLRINGER_PATH` repository variable.
 
 Gno packages are immutable, so changes ship as new versioned paths.
 
