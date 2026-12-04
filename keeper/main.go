@@ -31,10 +31,13 @@ var (
 	bellringerPathPattern = regexp.MustCompile(`/bellringer_v3$`)
 	// argPattern mirrors bellhelper.ValidArg: 1-64 safe characters, never
 	// starting with a space or "-" so it can't be mistaken for a flag.
-	argPattern          = regexp.MustCompile(`^[A-Za-z0-9._:][A-Za-z0-9 ._:-]{0,63}$`)
-	actionPattern       = regexp.MustCompile("^[A-Z][A-Za-z0-9_]*$")
-	idPattern           = regexp.MustCompile("^[0-9]+$")
-	suggestedGasPattern = regexp.MustCompile(`suggested gas-wanted[^:]*:[[:space:]]*([0-9]+)`)
+	argPattern    = regexp.MustCompile(`^[A-Za-z0-9._:][A-Za-z0-9 ._:-]{0,63}$`)
+	actionPattern = regexp.MustCompile("^[A-Z][A-Za-z0-9_]*$")
+	idPattern     = regexp.MustCompile("^[0-9]+$")
+	// gnokey prints "suggested gas-wanted (gas used + 5%): N" when a
+	// simulation runs out of gas, and "(suggested, with 5% margin: N)" when
+	// it succeeds. Accept both.
+	suggestedGasPattern = regexp.MustCompile(`suggested gas-wanted[^:]*:[[:space:]]*([0-9]+)|suggested, with 5% margin:[[:space:]]*([0-9]+)`)
 )
 
 type BellCall struct {
@@ -69,11 +72,16 @@ type aminoQueueResponse struct {
 
 // suggestedGasWanted extracts gnokey's 5%-margin estimate from simulation output.
 func suggestedGasWanted(output string) (uint64, bool) {
-	match := suggestedGasPattern.FindStringSubmatch(output)
-	if len(match) != 2 {
+	matches := suggestedGasPattern.FindAllStringSubmatch(output, -1)
+	if len(matches) == 0 {
 		return 0, false
 	}
-	value, err := strconv.ParseUint(match[1], 10, 64)
+	match := matches[len(matches)-1]
+	raw := match[1]
+	if raw == "" {
+		raw = match[2]
+	}
+	value, err := strconv.ParseUint(raw, 10, 64)
 	if err != nil || value == 0 {
 		return 0, false
 	}
@@ -81,7 +89,9 @@ func suggestedGasWanted(output string) (uint64, bool) {
 }
 
 const (
-	fallbackGasWanted   uint64 = 10000000
+	// Used only when a simulation gives no recommendation: the full ceiling,
+	// so a heavier action (such as a tavern's final ring) cannot run out.
+	fallbackGasWanted   uint64 = 20000000
 	simulationGasWanted uint64 = 20000000
 	maxGasWanted        uint64 = 20000000
 )

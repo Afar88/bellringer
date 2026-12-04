@@ -249,3 +249,17 @@ func TestCallArgsPassesArgumentOnlyWhenPresent(t *testing.T) {
 		t.Fatalf("one-arg call = %q", args)
 	}
 }
+
+func TestSuggestedGasWantedParsesSuccessfulSimulation(t *testing.T) {
+	output := "OK!\nGAS WANTED: 20000000\nGAS USED:   10757072\nINFO:       estimated gas usage: 10757072 (suggested, with 5% margin: 11294926), gas fee: 11295ugnot, current gas price: 1ugnot/1000gas\n"
+	got, ok := suggestedGasWanted(output)
+	if !ok || got != 11294926 {
+		t.Fatalf("suggestedGasWanted() = %d, %v; want 11294926, true", got, ok)
+	}
+	if gas := gasWithMargin(got); gas <= 11295926 {
+		t.Fatalf("margin gas %d must cover the 11295926 a tavern's final ring used on Onyx", gas)
+	}
+	if fallbackGasWanted < 20000000 {
+		t.Fatal("fallback must be the full 20M ceiling")
+	}
+}
