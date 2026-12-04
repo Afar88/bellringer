@@ -32,6 +32,9 @@ jobs:
       # The demo realms live under this wallet's namespace. Refuse to deploy
       # from any other wallet so the versioned paths stay in the same namespace.
       EXPECTED_DEPLOYER: g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e
+      # bellringer_v2 (with its larger test file) needs ~30M gas to add;
+      # Onyx's block MaxGas is 3B, so 50M leaves headroom for the 30% margin.
+      DEPLOY_GAS_CAP: 50000000
     steps:
       - uses: actions/checkout@v4
 
@@ -228,8 +231,8 @@ jobs:
           gas_with_margin() {
             local suggested_gas="$1"
             local gas_wanted="$(((suggested_gas * 130 + 99) / 100))"
-            if (( gas_wanted > 20000000 )); then
-              gas_wanted=20000000
+            if (( gas_wanted > DEPLOY_GAS_CAP )); then
+              gas_wanted=$DEPLOY_GAS_CAP
             fi
             printf '%s' "$gas_wanted"
           }
@@ -247,7 +250,7 @@ jobs:
             local url="https://onyx.testnets.gno.land/r/$ADDRESS/$name"
             local status output tx_hash
             local simulation_output suggested_gas gas_wanted gas_fee
-            local simulation_gas_wanted=20000000 simulation_gas_fee
+            local simulation_gas_wanted=$DEPLOY_GAS_CAP simulation_gas_fee
 
             status="$(package_status "$path")"
             case "$status" in
@@ -300,7 +303,7 @@ jobs:
             fi
             gas_fee="$(gas_fee_for_wanted "$gas_wanted")"
 
-            printf 'Submitting %s with gas-wanted=%s (30%% margin, capped at 20000000) and gas-fee=%s\n' "$path" "$gas_wanted" "$gas_fee"
+            printf 'Submitting %s with gas-wanted=%s (30%% margin, capped at %s) and gas-fee=%s\n' "$path" "$gas_wanted" "$DEPLOY_GAS_CAP" "$gas_fee"
             if output="$(printf '\n' | "$GNOKEY" maketx addpkg \
               -pkgpath "$path" \
               -pkgdir "./realms/$name" \
