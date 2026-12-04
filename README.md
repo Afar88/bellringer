@@ -37,7 +37,7 @@ The three lines show the three integration operations. The imports, persisted `b
 
 See [the minimal hello_bell example](./examples/hello_bell) for the end-to-end scheduling and keeper-payout test.
 
-Live on Gno.land testnet (Onyx). Every link below is a real transaction from the Demo run on 2026-11-29.
+Live on Gno.land testnet (Onyx). Every link below is a real transaction from the Demo run on 2026-12-04.
 
 ## For the judges
 
@@ -49,17 +49,13 @@ A blockchain does not wake itself up: escrows, quests, raffles, auctions, and ot
 
 ### Deployed realms
 
-The current realms (with the [security fixes](#security-fixes)) are deployed on Onyx (chain ID `onyx-1`) under the same wallet namespace:
+All three realms are deployed on Onyx (chain ID `onyx-1`) under:
 
 - Bell Tower: [gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v2](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v2)
 - Last Orders Raffle: [gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v3](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v3)
 - Quest Timer: [gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v3](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v3)
 
-Superseded (pre-fix, immutable, kept only for history; do not integrate with them):
-
-- Bell Tower v1: [gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer)
-- Last Orders Raffle v2: [gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v2](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v2)
-- Quest Timer v2: [gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v2](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v2)
+Deployed by [Deploy run](https://github.com/Afar88/bellringer/actions/runs/47381780763) on 2026-12-04: Bell Tower [`iWIVX95aZdJudtmZDLC5jBW78Rw69VEUQgOJGUHlOgY=`](https://gnoscan.io/transactions/details?txhash=8962155FDE5A65D26E76D9990CB0B98C15BBF11C3AF551144203891941E53A06&chainId=onyx-1), Last Orders [`2ElU8+KpP72bz7tQrY3vzAMYedTM583bVHolFBvG7/U=`](https://gnoscan.io/transactions/details?txhash=D84954F3E2A93FBD9BCFBB50AD8DEFCC031879D4CCE7CDDB547A25141BC6EFF5&chainId=onyx-1), Quest Timer [`mmFmw93N0FXb6lST4158ca2w1jtGtTe0IBxHBDbUMhw=`](https://gnoscan.io/transactions/details?txhash=9A6166C3DDCDD055DBEA5493E35E7C71ADB0D63B46B537B4201C470436D4321C&chainId=onyx-1).
 
 ### Reproduce the judge demo
 
@@ -67,21 +63,21 @@ Open **Actions → Demo → Run workflow**. The workflow uses the funded `GNO_MN
 
 ### Demo transaction proof
 
-The proof below is from the superseded v1 realms. The latest successful Onyx run on those realms was [Demo run #6](https://github.com/Afar88/bellringer/actions/runs/46244948389), completed on 2026-11-29. It created raffle bell **3** and quest bell **4**. The final Bell Tower status for both bells was **Rung**; the raffle ended **Closed** and the quest ended **Expired**.
+The latest successful Onyx run is [Demo run #8](https://github.com/Afar88/bellringer/actions/runs/47383989968), completed on 2026-12-04. It created raffle bell **3** and quest bell **4**. The final Bell Tower status for both bells was **Rung**; the raffle ended **Closed** and the quest ended **Expired**.
 
 | Step | What happened | Transaction |
 |---|---|---|
-| Raffle created | Created the raffle and scheduled Bell **3** in Bell Tower | [`1I3PlMSg+dMlRIoVuAAOvr+X+cEcVeRJW5VJtDVysbk=`](https://gnoscan.io/transactions/details?txhash=D48DCF94C4A0F9D325448A15B8000EBEBF97F9C11C55E4495B9549B43572B1B9&chainId=onyx-1) |
-| Ticket bought | Bought one ticket for raffle Bell **3** | [`qjZ2KWaAUjRqQyrboxUNgTv0FbWMIXjatwcpfu33Y2k=`](https://gnoscan.io/transactions/details?txhash=AA367629668052346A432ADBA3150D813BF415B58C2178DAB707297EEDF76369&chainId=onyx-1) |
-| Quest posted | Posted the quest and scheduled Bell **4** in Bell Tower | [`hHwCB23bQw4c2CuT7bUf5CmNomugyi041z7s1Rw0+Zw=`](https://gnoscan.io/transactions/details?txhash=847C02076DDB430E1CD82B93EDB51FE4298DA26BA0CA2D38D73EECD51C34F99C&chainId=onyx-1) |
-| Keeper rang raffle bell | Bell **3** became **Rung**; raffle **Closed**, winner paid, and keeper tip paid | [`T1ElAg7bbNeGl/qXyRI7SWpQk1AJ6SKqfLTtdhFVhQs=`](https://gnoscan.io/transactions/details?txhash=4F5125020EDB6CD78697FA97C9123B496A50935009E922AA7CB4ED761155850B&chainId=onyx-1) |
-| Keeper rang quest bell | Bell **4** became **Rung**; quest **Expired**, reward refunded, and keeper tip paid | [`bm0PKeN424Zwy7ASFN0u5y4+UanYbNQC5oblje//UYw=`](https://gnoscan.io/transactions/details?txhash=6E6D0F29E378DB8670CBB01214DD2EE72E3E51A9D86CD402E686E58DEFFF518C&chainId=onyx-1) |
+| Raffle created | Created the raffle and scheduled Bell **3** in Bell Tower | [`jgaoXMEgjYf/Mzvvahw52LFBvBx8eHdX112Yvrjm3nc=`](https://gnoscan.io/transactions/details?txhash=8E06A85CC1208D87FF333BEF6A1C39D8B141BC1C7C787757D75D98BEB8E6DE77&chainId=onyx-1) |
+| Ticket bought | Bought one ticket for raffle Bell **3** | [`6X4xJoyYbKUUMB/8yARkwqxz2xqi4LiKgTSQo+DwBFI=`](https://gnoscan.io/transactions/details?txhash=E97E31268C986CA514301FFCC80464C2AC73DB1AA2E0B88A813490A3E0F00452&chainId=onyx-1) |
+| Quest posted | Posted the quest and scheduled Bell **4** in Bell Tower | [`hhxnsSaIM1B+Bk1pvcmx/DQCjkV0LlgSQiWWX8cAGO4=`](https://gnoscan.io/transactions/details?txhash=861C67B1268833507E064D69BDC9B1FC34028E45742E58124225965FC70018EE&chainId=onyx-1) |
+| Keeper rang raffle bell | Bell **3** became **Rung**; raffle **Closed**, winner paid, and keeper tip paid | [`3i+P59hVXjYH7sVXNG4/+1oFql79PTcrPATahJmnOCU=`](https://gnoscan.io/transactions/details?txhash=DE2F8FE7D8555E3607EEC557346E3FFB5A05AA5EFD3D372B3C04DA8499A73825&chainId=onyx-1) |
+| Keeper rang quest bell | Bell **4** became **Rung**; quest **Expired**, reward refunded, and keeper tip paid | [`JSIBhoSSJGfsVKFcrknRTjd0V7hGNRCnPR8zsWoPEH4=`](https://gnoscan.io/transactions/details?txhash=2522018684922467EC54A15CAE49D14E377457B8463510A73D1F33B16A0F107E&chainId=onyx-1) |
 
-The gnoweb pages deployed and exercised by this run are:
+The gnoweb pages exercised by this run are:
 
-- [Bell Tower (v1, superseded)](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer)
-- [Last Orders Raffle v2 (superseded)](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v2)
-- [Quest Timer v2 (superseded)](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v2)
+- [Bell Tower](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v2)
+- [Last Orders Raffle](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v3)
+- [Quest Timer](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v3)
 
 See [DEMO_RESULTS.md](./DEMO_RESULTS.md) for the detailed record and notes.
 
@@ -188,7 +184,7 @@ The testnet's latest gnoweb alias follows the current network, but the deploymen
 
 ### Namespace configuration
 
-Gno.land currently supports address-based namespaces such as gno.land/r/g1.../bellringer; no registration transaction is needed. A username namespace such as gno.land/r/myname/bellringer is not currently supported.
+Gno.land currently supports address-based namespaces such as gno.land/r/g1.../bellringer_v2; no registration transaction is needed. A username namespace such as gno.land/r/myname/bellringer_v2 is not currently supported.
 
 ~~~sh
 bash scripts/configure-namespace.sh g1<your-wallet-address>
@@ -251,14 +247,12 @@ Gno's unit-test VM is mocked and in-memory. These tests cover the realm transiti
 
 ## Security fixes
 
-Shipped as new versioned realms `bellringer_v2`, `lastorders_v3` and `questtimer_v3` (same `g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e` namespace). The old `bellringer`, `lastorders_v2` and `questtimer_v2` realms are immutable, keep the old behaviour, and are superseded.
-
+These fixes are live in `bellringer_v2`, `lastorders_v3` and `questtimer_v3` under `g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e`. Gno packages are immutable, so the fix was shipped as new versioned realms rather than an in-place upgrade; the keeper only accepts a versioned Bell Tower path.
 
 - **Realm-scheduled refunds go back to the scheduling realm.** Previously `CancelFromRealm` refunded the tip to the human who signed the scheduling transaction, even though the realm paid it. Realm bells now record the scheduling realm's package address as `Owner`, and refunds always go to `chain.PackageAddress(SchedulerPath)`. Direct `Schedule` bells still refund the signing user. Quest Timer now forwards the refunded tip to its poster.
 - **Surplus GNOT can no longer fund a realm's bell.** Previously `ScheduleFromRealm` only checked `balance >= reservedTips + tip`, so stray GNOT in Bellringer let any realm schedule without paying. Bellringer now tracks `accountedBalance` (reserved tips plus surplus absorbed when a bell is created; `Ring` and refunds subtract exactly what they pay out). `ScheduleFromRealm` requires `balance - accountedBalance >= tip`, i.e. a fresh deposit since Bellringer last accounted for its balance, in addition to the solvency check.
 - **Remaining limitation:** Gno does not tell a realm who sent it coins, so deposits are detected by balance delta, not per sender. GNOT sent directly to Bellringer outside the scheduling flow (a stray transfer, or a realm that transfers in one transaction and schedules in another) can be claimed once by the next `ScheduleFromRealm` caller; creating that bell absorbs it. Solvency is unaffected (`balance >= reservedTips` always holds) and a realm's tip cannot be taken by someone else as long as it transfers and schedules in the same call. Never transfer a tip without scheduling in the same call.
-- `RealmAddress()` returns `gno.land/r/demo/bellringer_v2` in source; that is the namespace placeholder that `scripts/configure-namespace.sh` rewrites before deployment (the live Onyx source returns the deployed `g1lvrf…/bellringer_v2` address), so it is not a bug. It is unused inside this repo.
-- **Redeployed as versioned paths:** Gno packages are immutable, so the fix ships as `bellringer_v2`, with `questtimer_v3` and `lastorders_v3` importing it. The keeper default, the Deploy/Demo/Keeper/CI workflows and these links all target the new paths. The always-on keeper runs from `main` and from the `BELLRINGER_PATH` Actions variable, so it follows the new realm once this branch is merged and that variable (if set) is updated.
+- `RealmAddress()` returns `gno.land/r/demo/bellringer_v2` in source; that is the namespace placeholder that `scripts/configure-namespace.sh` rewrites before deployment (the live Onyx source returns the deployed `g1lvrf…/bellringer_v2` address). It is unused inside this repo.
 
 ## Additional integration coverage
 
