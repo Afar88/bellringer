@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"gno.land/p/nt/testutils/v0"
-	"gno.land/r/demo/bellringer"
+	bellringer "gno.land/r/demo/bellringer_v3"
 )
 
 // TestHelloBellSchedulesAndPaysKeeper covers the complete cross-realm flow.
@@ -16,7 +16,7 @@ func TestHelloBellSchedulesAndPaysKeeper(cur realm, t *testing.T) {
 	creator := testutils.TestAddress("hello-bell-creator")
 	keeper := testutils.TestAddress("hello-bell-keeper")
 	helloAddress := chain.PackageAddress("gno.land/r/demo/hello_bell")
-	bellAddress := chain.PackageAddress("gno.land/r/demo/bellringer")
+	bellAddress := chain.PackageAddress("gno.land/r/demo/bellringer_v3")
 	tip := int64(5000)
 
 	testing.IssueCoins(helloAddress, chain.NewCoins(chain.NewCoin("ugnot", tip)))

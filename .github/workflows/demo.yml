@@ -21,9 +21,10 @@ jobs:
       GNOLAND_RPC: https://rpc.onyx.testnets.gno.land:443
       GNOKEY: /home/runner/.gno/bin/gnokey
       DEMO_ADDRESS: g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e
-      BELLRINGER_PATH: gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer
-      LASTORDERS_PATH: gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v2
-      QUESTTIMER_PATH: gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v2
+      BELLHELPER_PATH: gno.land/p/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellhelper
+      BELLRINGER_PATH: gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v3
+      LASTORDERS_PATH: gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v4
+      QUESTTIMER_PATH: gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v4
       DEMO_KEY_NAME: bellringer-demo
     steps:
       - uses: actions/checkout@v4
@@ -147,356 +148,114 @@ jobs:
           printf 'Demo signer: %s\n' "$ADDRESS"
           echo "The recovered signer matches the deployed Onyx realms."
 
-      - name: Verify versioned demo realms are live
+
+      - name: Verify the versioned packages are live
         shell: bash
         run: |
           set -euo pipefail
-          package_status() {
-            local path="$1"
-            local response status
-            response="$("$GNOKEY" query vm/qpkgmeta_json --data "$path" -remote "$GNOLAND_RPC" 2>/dev/null)" || {
-              echo "query-error"
-              return 0
-            }
+          for path in "$BELLHELPER_PATH" "$BELLRINGER_PATH" "$LASTORDERS_PATH" "$QUESTTIMER_PATH"; do
+            response="$("$GNOKEY" query vm/qpkgmeta_json --data "$path" -remote "$GNOLAND_RPC" 2>/dev/null || true)"
             status="$(printf '%s\n' "$response" | sed -nE 's/.*"status"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' | head -n 1)"
-            if [[ -z "$status" ]]; then
-              echo "unknown"
-            else
-              printf '%s' "$status" | tr '[:upper:]' '[:lower:]'
-            fi
-          }
-          for path in "$BELLRINGER_PATH" "$LASTORDERS_PATH" "$QUESTTIMER_PATH"; do
-            status="$(package_status "$path")"
             if [[ "$status" != "live" ]]; then
-              echo "::error::Required demo realm $path is not live (status: $status). Run Deploy Bellringer to Onyx with step=deploy first."
+              echo "::error::Required package $path is not live (status: ${status:-unknown}). Run Deploy Bellringer to Onyx with step=deploy first."
               exit 1
             fi
             printf 'Verified live package: %s\n' "$path"
           done
 
-      - name: Create raffle, buy ticket, and post quest
+      - name: Open the tavern, buy a ticket, and post a quest
         shell: bash
         run: |
           set -euo pipefail
           set +x
-          KEY_HOME="$DEMO_KEY_HOME"
-          umask 077
+          source scripts/demo-lib.sh
 
-          gas_with_margin() {
-            local suggested_gas="$1"
-            local gas_wanted="$(((suggested_gas * 130 + 99) / 100))"
-            if (( gas_wanted > 20000000 )); then
-              gas_wanted=20000000
-            fi
-            printf '%s' "$gas_wanted"
-          }
+          BAR_STATUS="$(query_string "$LASTORDERS_PATH.GetBar().Status")"
+          if [[ "$BAR_STATUS" == "Open" ]]; then
+            echo "::error::The Last Orders tavern is already open. It closes by itself once its prepaid rounds are rung; run the Demo again after that."
+            exit 1
+          fi
 
-          gas_fee_for_wanted() {
-            local gas_wanted="$1"
-            local minimum_fee="$(((gas_wanted + 999) / 1000))"
-            local gas_fee="$(((minimum_fee * 110 + 99) / 100))"
-            printf '%sugnot' "$gas_fee"
-          }
+          echo "### Demo transactions" >> "$GITHUB_STEP_SUMMARY"
+          # 2 x 5000ugnot prepays two rings of the repeating "last orders" bell.
+          call_realm "Open the tavern (60s rounds, 2 prepaid rings)" "$LASTORDERS_PATH" OpenBar 10000ugnot "Bellringer judge demo" 60
+          TAVERN_BELL_ID="${CALL_RESULT:-$(query_string "$LASTORDERS_PATH.GetBar().BellID")}"
+          [[ "$TAVERN_BELL_ID" =~ ^[0-9]+$ ]] || { echo "::error::Invalid tavern bell ID."; exit 1; }
+          call_realm "Buy a round 1 ticket" "$LASTORDERS_PATH" BuyTicket 10000ugnot
 
-          CALL_RESULT=""
-          CALL_HASH=""
-          call_realm() {
-            local label="$1"
-            local package="$2"
-            local function="$3"
-            local send_amount="$4"
-            shift 4
-
-            local -a command_args simulation_args
-            command_args=(maketx call -pkgpath "$package" -func "$function" -send "$send_amount")
-            local argument
-            for argument in "$@"; do
-              command_args+=(-args "$argument")
-            done
-
-            # The simulation uses the 20M safety ceiling and a fee that already
-            # satisfies Onyx's 1ugnot/1000gas minimum plus a 10% margin.
-            local simulation_output suggested_gas gas_wanted gas_fee
-            local simulation_gas_wanted=20000000 simulation_gas_fee
-            simulation_gas_fee="$(gas_fee_for_wanted "$simulation_gas_wanted")"
-            simulation_args=("${command_args[@]}" -gas-fee "$simulation_gas_fee" -gas-wanted "$simulation_gas_wanted"
-              -chainid "$GNOLAND_CHAIN_ID" -remote "$GNOLAND_RPC" -simulate only
-              -insecure-password-stdin "$DEMO_KEY_NAME" --home "$KEY_HOME")
-            simulation_output=""
-            if ! simulation_output="$(printf '\n' | "$GNOKEY" "${simulation_args[@]}" 2>&1)"; then
-              echo "::warning::Simulation command failed for $label; checking its output for a gas recommendation."
-            fi
-            printf 'Simulation output for %s:\n%s\n' "$label" "$simulation_output"
-            suggested_gas="$(printf '%s\n' "$simulation_output" | sed -nE 's/.*suggested gas-wanted[^:]*:[[:space:]]*([0-9]+).*/\1/p' | tail -n 1)"
-            if [[ "$suggested_gas" =~ ^[0-9]+$ ]]; then
-              gas_wanted="$(gas_with_margin "$suggested_gas")"
-            else
-              echo "::warning::Could not parse simulated gas recommendation for $label; using 10000000."
-              gas_wanted=10000000
-            fi
-            gas_fee="$(gas_fee_for_wanted "$gas_wanted")"
-            printf 'Gas for %s: suggested=%s, submitted=%s (30%% margin, capped at 20000000), fee=%s\n' "$label" "${suggested_gas:-unavailable}" "$gas_wanted" "$gas_fee"
-
-            command_args+=(
-              -gas-fee "$gas_fee"
-              -gas-wanted "$gas_wanted"
-              -chainid "$GNOLAND_CHAIN_ID"
-              -remote "$GNOLAND_RPC"
-              -broadcast
-              -insecure-password-stdin
-              "$DEMO_KEY_NAME"
-              --home "$KEY_HOME"
-            )
-
-            local output
-            if output="$(printf '\n' | "$GNOKEY" "${command_args[@]}" 2>&1)"; then
-              :
-            else
-              local command_status=$?
-              printf '%s\n' "$output" >&2
-              echo "::error::$label failed (gnokey exit code $command_status)."
-              exit "$command_status"
-            fi
-
-            CALL_HASH="$(printf '%s\n' "$output" | sed -nE 's/^[[:space:]]*TX HASH:[[:space:]]*([^[:space:]]+).*$/\1/p' | tail -n 1)"
-            if [[ -z "$CALL_HASH" ]]; then
-              printf '%s\n' "$output" >&2
-              echo "::error::$label returned no recognizable transaction hash."
-              exit 1
-            fi
-
-            CALL_RESULT="$(printf '%s\n' "$output" | sed -nE 's/^\((.*) string\)$/\1/p' | head -n 1 | tr -d '"')"
-            printf '%s TX HASH: %s\n' "$label" "$CALL_HASH"
-            printf -- '- **%s:** %s\n' "$label" "$CALL_HASH" >> "$GITHUB_STEP_SUMMARY"
-          }
-          query_string() {
-            local expression="$1"
-            local response payload value
-            response="$("$GNOKEY" query vm/qeval_json --data "$expression" -remote "$GNOLAND_RPC" 2>&1)" || {
-              printf '%s\n' "$response" >&2
-              echo "::error::Could not query Onyx expression: $expression"
-              return 1
-            }
-            payload="$(printf '%s\n' "$response" | awk '
-              /^data:/ { sub(/^data:[[:space:]]*/, ""); print; found=1; next }
-              found { print }
-            ')"
-            value="$(jq -r 'if type == "array" and length > 0 then (.[0].V.value // "") elif (.results | type) == "array" and (.results | length) > 0 then (.results[0].V.value // "") else error("missing qeval value") end' <<< "$payload")" || {
-              printf 'Unexpected qeval_json response for %s:\n%s\n' "$expression" "$response" >&2
-              return 1
-            }
-            printf '%s' "$value"
-          }
-
-          DEMO_RAFFLE_LABEL="Bellringer judge demo"
-          DEMO_QUEST_TITLE="Bellringer judge demo quest"
-          DEMO_QUEST_REWARD=1000
-          DEMO_TICKET_PRICE=10000
-
-          # The on-chain demo realms keep one raffle and one quest at a time.
-          # Resume a matching open demo instead of trying to create a duplicate
-          # after a workflow interruption. Never adopt or mutate another user's
-          # active raffle/quest.
-          RAFFLE_STATUS="$(query_string "$LASTORDERS_PATH.GetRaffle().Status")"
-          RAFFLE_BELL_ID=""
-          case "$RAFFLE_STATUS" in
-            Open)
-              RAFFLE_BELL_ID="$(query_string "$LASTORDERS_PATH.GetRaffle().BellID")"
-              RAFFLE_LABEL="$(query_string "$LASTORDERS_PATH.GetRaffle().Label")"
-              RAFFLE_CREATOR="$(query_string "$LASTORDERS_PATH.GetRaffle().Creator")"
-              RAFFLE_POT="$(query_string "$LASTORDERS_PATH.GetRaffle().Pot")"
-              if [[ "$RAFFLE_LABEL" != "$DEMO_RAFFLE_LABEL" || "$RAFFLE_CREATOR" != "$DEMO_ADDRESS" ]]; then
-                echo "::error::An unrelated raffle is already open; refusing to overwrite it."
-                printf 'Open raffle label=%q creator=%q bell=%q\n' "$RAFFLE_LABEL" "$RAFFLE_CREATOR" "$RAFFLE_BELL_ID" >&2
-                exit 1
-              fi
-              if [[ ! "$RAFFLE_BELL_ID" =~ ^[0-9]+$ ]]; then
-                echo "::error::The active demo raffle returned an invalid Bellringer ID."
-                exit 1
-              fi
-              RAFFLE_TARGET="$(query_string "$BELLRINGER_PATH.GetBell(\"$RAFFLE_BELL_ID\").Target")"
-              RAFFLE_ACTION="$(query_string "$BELLRINGER_PATH.GetBell(\"$RAFFLE_BELL_ID\").Action")"
-              RAFFLE_BELL_STATUS="$(query_string "$BELLRINGER_PATH.GetBell(\"$RAFFLE_BELL_ID\").Status")"
-              if [[ "$RAFFLE_TARGET" != "$LASTORDERS_PATH" || "$RAFFLE_ACTION" != "Close" || ( "$RAFFLE_BELL_STATUS" != "Waiting" && "$RAFFLE_BELL_STATUS" != "Due" ) ]]; then
-                echo "::error::The active demo raffle does not have its expected unsettled Close bell."
-                printf 'Raffle bell %s: target=%q action=%q status=%q\n' "$RAFFLE_BELL_ID" "$RAFFLE_TARGET" "$RAFFLE_ACTION" "$RAFFLE_BELL_STATUS" >&2
-                exit 1
-              fi
-              case "$RAFFLE_POT" in
-                0)
-                  echo "Resuming the existing demo raffle; its ticket purchase did not complete."
-                  call_realm "Raffle ticket purchase" "$LASTORDERS_PATH" BuyTicket 10000ugnot "$RAFFLE_BELL_ID"
-                  ;;
-                "$DEMO_TICKET_PRICE")
-                  echo "Resuming the existing demo raffle; its one ticket is already recorded, so no duplicate purchase will be sent."
-                  ;;
-                *)
-                  echo "::error::The active demo raffle has an unexpected pot; refusing to add funds."
-                  printf 'Raffle pot=%q (expected 0 or %s)\n' "$RAFFLE_POT" "$DEMO_TICKET_PRICE" >&2
-                  exit 1
-                  ;;
-              esac
-              echo "Reusing active demo raffle bell $RAFFLE_BELL_ID."
-              ;;
-            ""|Closed)
-              echo "No active raffle exists; creating a fresh demo raffle."
-              call_realm "Raffle creation" "$LASTORDERS_PATH" CreateRaffleIn 5000ugnot "$DEMO_RAFFLE_LABEL" "180"
-              RAFFLE_BELL_ID="$CALL_RESULT"
-              if [[ -z "$RAFFLE_BELL_ID" ]]; then
-                RAFFLE_BELL_ID="$(query_string "$LASTORDERS_PATH.GetRaffle().BellID")"
-              fi
-              if [[ ! "$RAFFLE_BELL_ID" =~ ^[0-9]+$ ]]; then
-                echo "::error::Could not read a valid raffle bell ID after creation."
-                exit 1
-              fi
-              call_realm "Raffle ticket purchase" "$LASTORDERS_PATH" BuyTicket 10000ugnot "$RAFFLE_BELL_ID"
-              ;;
-            *)
-              echo "::error::Unexpected raffle state '$RAFFLE_STATUS'; refusing to create another raffle."
-              exit 1
-              ;;
-          esac
-          printf 'Raffle bell ID: %s\n' "$RAFFLE_BELL_ID"
-          printf 'RAFFLE_BELL_ID=%s\n' "$RAFFLE_BELL_ID" >> "$GITHUB_ENV"
-
-          QUEST_STATUS="$(query_string "$QUESTTIMER_PATH.GetQuest().Status")"
-          QUEST_BELL_ID=""
-          case "$QUEST_STATUS" in
-            Open)
-              QUEST_BELL_ID="$(query_string "$QUESTTIMER_PATH.GetQuest().BellID")"
-              QUEST_TITLE="$(query_string "$QUESTTIMER_PATH.GetQuest().Title")"
-              QUEST_POSTER="$(query_string "$QUESTTIMER_PATH.GetQuest().Poster")"
-              QUEST_REWARD="$(query_string "$QUESTTIMER_PATH.GetQuest().Reward")"
-              if [[ "$QUEST_TITLE" != "$DEMO_QUEST_TITLE" || "$QUEST_POSTER" != "$DEMO_ADDRESS" || "$QUEST_REWARD" != "$DEMO_QUEST_REWARD" ]]; then
-                echo "::error::An unrelated quest is already open; refusing to overwrite it."
-                printf 'Open quest title=%q poster=%q reward=%q bell=%q\n' "$QUEST_TITLE" "$QUEST_POSTER" "$QUEST_REWARD" "$QUEST_BELL_ID" >&2
-                exit 1
-              fi
-              if [[ ! "$QUEST_BELL_ID" =~ ^[0-9]+$ ]]; then
-                echo "::error::The active demo quest returned an invalid Bellringer ID."
-                exit 1
-              fi
-              QUEST_TARGET="$(query_string "$BELLRINGER_PATH.GetBell(\"$QUEST_BELL_ID\").Target")"
-              QUEST_ACTION="$(query_string "$BELLRINGER_PATH.GetBell(\"$QUEST_BELL_ID\").Action")"
-              QUEST_BELL_STATUS="$(query_string "$BELLRINGER_PATH.GetBell(\"$QUEST_BELL_ID\").Status")"
-              if [[ "$QUEST_TARGET" != "$QUESTTIMER_PATH" || "$QUEST_ACTION" != "Expire" || ( "$QUEST_BELL_STATUS" != "Waiting" && "$QUEST_BELL_STATUS" != "Due" ) ]]; then
-                echo "::error::The active demo quest does not have its expected unsettled Expire bell."
-                printf 'Quest bell %s: target=%q action=%q status=%q\n' "$QUEST_BELL_ID" "$QUEST_TARGET" "$QUEST_ACTION" "$QUEST_BELL_STATUS" >&2
-                exit 1
-              fi
-              echo "Resuming active demo quest bell $QUEST_BELL_ID."
-              ;;
-            ""|Completed|Expired)
-              echo "No active quest exists; creating a fresh demo quest."
-              call_realm "Quest posting" "$QUESTTIMER_PATH" PostQuestIn 6000ugnot "$DEMO_QUEST_TITLE" "180" "$DEMO_QUEST_REWARD"
-              QUEST_BELL_ID="$CALL_RESULT"
-              if [[ -z "$QUEST_BELL_ID" ]]; then
-                QUEST_BELL_ID="$(query_string "$QUESTTIMER_PATH.GetQuest().BellID")"
-              fi
-              if [[ ! "$QUEST_BELL_ID" =~ ^[0-9]+$ ]]; then
-                echo "::error::Could not read a valid quest bell ID after posting."
-                exit 1
-              fi
-              ;;
-            *)
-              echo "::error::Unexpected quest state '$QUEST_STATUS'; refusing to post another quest."
-              exit 1
-              ;;
-          esac
-          printf 'Quest bell ID: %s\n' "$QUEST_BELL_ID"
-          printf 'QUEST_BELL_ID=%s\n' "$QUEST_BELL_ID" >> "$GITHUB_ENV"
-
+          call_realm "Post a quest (bell carries the quest ID)" "$QUESTTIMER_PATH" PostQuestIn 6000ugnot "Bellringer judge demo quest" 60 1000
+          QUEST_ID="${CALL_RESULT:-$(query_string "$QUESTTIMER_PATH.LatestQuestID()")}"
+          [[ "$QUEST_ID" =~ ^[0-9]+$ ]] || { echo "::error::Invalid quest ID."; exit 1; }
+          QUEST_BELL_ID="$(query_string "$QUESTTIMER_PATH.GetQuest(\"$QUEST_ID\").BellID")"
+          QUEST_ARG="$(query_string "$BELLRINGER_PATH.GetBell(\"$QUEST_BELL_ID\").Arg")"
+          INTERVAL="$(query_int "$BELLRINGER_PATH.GetBell(\"$TAVERN_BELL_ID\").IntervalSecs")"
+          if [[ "$QUEST_ARG" != "$QUEST_ID" || "$INTERVAL" != "60" ]]; then
+            echo "::error::Unexpected bells: quest arg=$QUEST_ARG (want $QUEST_ID), tavern interval=$INTERVAL (want 60)."
+            exit 1
+          fi
+          printf 'TAVERN_BELL_ID=%s\nQUEST_ID=%s\nQUEST_BELL_ID=%s\n' "$TAVERN_BELL_ID" "$QUEST_ID" "$QUEST_BELL_ID" >> "$GITHUB_ENV"
           {
-            echo "### gnoweb links"
-            echo "- Bell Tower: https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/bellringer"
-            echo "- Last Orders Raffle: https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/lastorders_v2"
-            echo "- Quest Timer: https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/questtimer_v2"
-            echo "- Raffle bell ID: $RAFFLE_BELL_ID"
-            echo "- Quest bell ID: $QUEST_BELL_ID"
+            echo ""
+            echo "- Tavern repeating bell: **#$TAVERN_BELL_ID** (every 60s, 2 prepaid rings)"
+            echo "- Quest **$QUEST_ID** bell: **#$QUEST_BELL_ID** (keeper calls \`Expire(\"$QUEST_ID\")\`)"
           } >> "$GITHUB_STEP_SUMMARY"
+          echo "Waiting 75 seconds for round 1 and the quest deadline..."
+          sleep 75
 
-          echo "Waiting 240 seconds for the three-minute deadlines..."
-          sleep 240
-
-      - name: Run keeper once and verify both bells
+      - name: Keeper run 1 - ring last orders and expire the quest
         shell: bash
         run: |
           set -euo pipefail
           set +x
-          export BELLRINGER_PATH GNOLAND_CHAIN_ID GNOLAND_RPC GNOKEY
-          query_string() {
-            local expression="$1"
-            local response payload value
-            response="$("$GNOKEY" query vm/qeval_json --data "$expression" -remote "$GNOLAND_RPC" 2>&1)" || {
-              printf '%s\n' "$response" >&2
-              echo "::error::Could not query Onyx expression: $expression"
-              return 1
-            }
-            payload="$(printf '%s\n' "$response" | awk '
-              /^data:/ { sub(/^data:[[:space:]]*/, ""); print; found=1; next }
-              found { print }
-            ')"
-            value="$(jq -r 'if type == "array" and length > 0 then (.[0].V.value // "") elif (.results | type) == "array" and (.results | length) > 0 then (.results[0].V.value // "") else error("missing qeval value") end' <<< "$payload")" || {
-              printf 'Unexpected qeval_json response for %s:\n%s\n' "$expression" "$response" >&2
-              return 1
-            }
-            printf '%s' "$value"
-          }
+          source scripts/demo-lib.sh
+          expect_queue "$TAVERN_BELL_ID|$LASTORDERS_PATH|Close" "$QUEST_BELL_ID|$QUESTTIMER_PATH|Expire|$QUEST_ID"
+          run_keeper_once "Keeper run 1"
 
-          # Do not let this demo run trigger unrelated jobs already sitting in the queue.
-          DUE_QUEUE="$(query_string "$BELLRINGER_PATH.DueBellQueue(100)")"
-          raffle_due=false
-          quest_due=false
-          while IFS='|' read -r due_id due_target due_action; do
-            [[ -z "$due_id" ]] && continue
-            case "$due_id|$due_target|$due_action" in
-              "$RAFFLE_BELL_ID|$LASTORDERS_PATH|Close") raffle_due=true ;;
-              "$QUEST_BELL_ID|$QUESTTIMER_PATH|Expire") quest_due=true ;;
-              *)
-                echo "::error::Unexpected due bell in the keeper queue: $due_id|$due_target|$due_action"
-                exit 1
-                ;;
-            esac
-          done <<< "$DUE_QUEUE"
-          if [[ "$raffle_due" != true || "$quest_due" != true ]]; then
-            echo "::error::Expected both demo bells to be due before running the keeper."
-            printf 'Current due queue:\n%s\n' "$DUE_QUEUE" >&2
-            exit 1
-          fi
-
-          echo "### Keeper transaction receipts" >> "$GITHUB_STEP_SUMMARY"
-          (cd keeper && go run .) 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
-
-          RAFFLE_BELL_STATUS="$(query_string "$BELLRINGER_PATH.GetBell(\"$RAFFLE_BELL_ID\").Status")"
+          RINGS="$(query_int "$BELLRINGER_PATH.GetBell(\"$TAVERN_BELL_ID\").Rings")"
+          TAVERN_STATUS="$(query_string "$BELLRINGER_PATH.GetBell(\"$TAVERN_BELL_ID\").Status")"
+          ROUND="$(query_int "$LASTORDERS_PATH.GetRound().Number")"
           QUEST_BELL_STATUS="$(query_string "$BELLRINGER_PATH.GetBell(\"$QUEST_BELL_ID\").Status")"
-          RAFFLE_STATUS="$(query_string "$LASTORDERS_PATH.GetRaffle().Status")"
-          QUEST_STATUS="$(query_string "$QUESTTIMER_PATH.GetQuest().Status")"
-
-          printf 'Raffle bell %s: %s\n' "$RAFFLE_BELL_ID" "$RAFFLE_BELL_STATUS"
-          printf 'Quest bell %s: %s\n' "$QUEST_BELL_ID" "$QUEST_BELL_STATUS"
-          printf 'Raffle state: %s\n' "$RAFFLE_STATUS"
-          printf 'Quest state: %s\n' "$QUEST_STATUS"
-
-          if [[ "$RAFFLE_BELL_STATUS" != "Rung" || "$QUEST_BELL_STATUS" != "Rung" ]]; then
-            echo "::error::Both Bell Tower records must be Rung before the demo can pass."
+          QUEST_STATUS="$(query_string "$QUESTTIMER_PATH.GetQuest(\"$QUEST_ID\").Status")"
+          printf 'Tavern bell: rings=%s status=%s round=%s | quest bell=%s quest=%s\n' "$RINGS" "$TAVERN_STATUS" "$ROUND" "$QUEST_BELL_STATUS" "$QUEST_STATUS"
+          if [[ "$RINGS" != "1" || ( "$TAVERN_STATUS" != "Waiting" && "$TAVERN_STATUS" != "Due" ) || "$ROUND" != "2" ]]; then
+            echo "::error::After ring 1 the repeating bell must be waiting for ring 2 with round 2 open."
             exit 1
           fi
-          if [[ "$RAFFLE_STATUS" != "Closed" || "$QUEST_STATUS" != "Expired" ]]; then
-            echo "::error::Expected raffle Closed and quest Expired after keeper execution."
+          if [[ "$QUEST_BELL_STATUS" != "Rung" || "$QUEST_STATUS" != "Expired" ]]; then
+            echo "::error::The argument bell must be Rung and the quest Expired."
             exit 1
           fi
+          echo "### Round 2" >> "$GITHUB_STEP_SUMMARY"
+          call_realm "Buy a round 2 ticket" "$LASTORDERS_PATH" BuyTicket 10000ugnot
+          echo "Waiting 75 seconds for the bell's second ring..."
+          sleep 75
 
+      - name: Keeper run 2 - second ring closes the bar
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+          source scripts/demo-lib.sh
+          expect_queue "$TAVERN_BELL_ID|$LASTORDERS_PATH|Close"
+          run_keeper_once "Keeper run 2"
+
+          RINGS="$(query_int "$BELLRINGER_PATH.GetBell(\"$TAVERN_BELL_ID\").Rings")"
+          TAVERN_STATUS="$(query_string "$BELLRINGER_PATH.GetBell(\"$TAVERN_BELL_ID\").Status")"
+          BAR_STATUS="$(query_string "$LASTORDERS_PATH.GetBar().Status")"
+          printf 'Tavern bell: rings=%s status=%s bar=%s\n' "$RINGS" "$TAVERN_STATUS" "$BAR_STATUS"
+          if [[ "$RINGS" != "2" || "$TAVERN_STATUS" != "Finished" || "$BAR_STATUS" != "Closed" ]]; then
+            echo "::error::After ring 2 the prepaid credit is spent: the bell must be Finished and the bar Closed."
+            exit 1
+          fi
           {
-            echo "### Verified Onyx demo"
-            echo "- Raffle bell $RAFFLE_BELL_ID: Rung"
-            echo "- Quest bell $QUEST_BELL_ID: Rung"
-            echo "- Raffle: Closed"
-            echo "- Quest: Expired"
+            echo "### Verified on Onyx"
+            echo "- Repeating tavern bell #$TAVERN_BELL_ID: rung **2** times, then **Finished** (credit spent); bar **Closed**"
+            echo "- Quest $QUEST_ID bell #$QUEST_BELL_ID: **Rung** with argument \`$QUEST_ID\`; quest **Expired**, reward refunded"
             echo ""
             echo "### gnoweb links"
-            echo "- [Bell Tower](https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/bellringer)"
-            echo "- [Last Orders Raffle](https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/lastorders_v2)"
-            echo "- [Quest Timer](https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/questtimer_v2)"
+            echo "- [Last Orders Tavern](https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/lastorders_v4)"
+            echo "- [Bell Tower](https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/bellringer_v3)"
+            echo "- [Quest Timer](https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/questtimer_v4)"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Remove temporary keybase
