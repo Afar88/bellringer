@@ -423,6 +423,8 @@ jobs:
         run: |
           set -euo pipefail
           set +x
+          # One poll only: the keeper defaults to the always-on daemon mode.
+          export KEEPER_MODE=once
           export BELLRINGER_PATH GNOLAND_CHAIN_ID GNOLAND_RPC GNOKEY
           query_string() {
             local expression="$1"

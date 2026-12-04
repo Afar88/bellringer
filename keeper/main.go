@@ -27,7 +27,7 @@ const (
 
 var (
 	targetPattern         = regexp.MustCompile("^gno\\.land/r/[a-zA-Z0-9._/-]+$")
-	bellringerPathPattern = regexp.MustCompile(`/bellringer(_v[0-9]+)?$`)
+	bellringerPathPattern = regexp.MustCompile(`/bellringer_v[0-9]+$`)
 	actionPattern         = regexp.MustCompile("^[A-Z][A-Za-z0-9_]*$")
 	suggestedGasPattern   = regexp.MustCompile(`suggested gas-wanted[^:]*:[[:space:]]*([0-9]+)`)
 )

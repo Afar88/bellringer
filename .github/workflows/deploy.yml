@@ -328,7 +328,7 @@ jobs:
               return "$submit_status"
             fi
 
-            tx_hash="$(printf '%s\n' "$output" | sed -nE 's/.*TX HASH:[[:space:]]*([[:alnum:]]+).*/\1/p' | tail -n 1)"
+            tx_hash="$(printf '%s\n' "$output" | sed -nE 's/.*TX HASH:[[:space:]]*([A-Za-z0-9+\/=]+).*/\1/p' | tail -n 1)"
             if [[ -z "$tx_hash" ]]; then
               echo "::error::Package submission returned no recognizable transaction hash for $path."
               return 1

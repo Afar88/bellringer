@@ -103,7 +103,7 @@ func TestResolveBellringerPathUsesDeployedDefault(t *testing.T) {
 }
 
 func TestResolveBellringerPathAllowsOverrideAndRejectsInvalidPath(t *testing.T) {
-	override := "gno.land/r/g1abc/bellringer"
+	override := "gno.land/r/g1abc/bellringer_v3"
 	got, err := resolveBellringerPath("  " + override + "  ")
 	if err != nil {
 		t.Fatal(err)
@@ -117,6 +117,9 @@ func TestResolveBellringerPathAllowsOverrideAndRejectsInvalidPath(t *testing.T) 
 	versioned := "gno.land/r/g1abc/bellringer_v2"
 	if got, err := resolveBellringerPath(versioned); err != nil || got != versioned {
 		t.Fatalf("versioned path = %q, %v; want %q", got, err, versioned)
+	}
+	if _, err := resolveBellringerPath("gno.land/r/g1abc/bellringer"); err == nil {
+		t.Fatal("the unversioned pre-fix Bell Tower path must be rejected")
 	}
 	if _, err := resolveBellringerPath("gno.land/r/g1abc/lastorders_v3"); err == nil {
 		t.Fatal("a non-Bellringer realm path must be rejected")
