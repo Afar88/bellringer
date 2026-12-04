@@ -121,9 +121,28 @@ Or with Docker: `docker build -t bellringer-keeper . && docker run -e KEEPER_MNE
 
 All packages are under the deployer `g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e` on Onyx (`onyx-1`).
 
-<!-- DEPLOY_PROOF -->
+Deployed by [Deploy run](https://github.com/Afar88/bellringer/actions/runs/47388579743) on 2026-12-04, in dependency order:
 
-<!-- DEMO_PROOF -->
+| Package | Deploy transaction |
+|---|---|
+| [📦 `p/…/bellhelper`](https://onyx.testnets.gno.land/p/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellhelper) | [`d8kdX52EpZ1TSyZeFmvxUtS+xtJhcV4OvaGQhyAoyGw=`](https://gnoscan.io/transactions/details?txhash=77C91D5F9D84A59D534B265E166BF152D4BEC6D261715E0EBDA190872028C86C&chainId=onyx-1) |
+| [🔔 `r/…/bellringer_v3` (Bell Tower)](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v3) | [`c6fnvdBcsJpVvVGA2loJlKpExe9mB4LjmPXTJnVt1BY=`](https://gnoscan.io/transactions/details?txhash=73A7E7BDD05CB09A55BD5180DA5A0994AA44C5EF660782E398F5D326756DD416&chainId=onyx-1) |
+| [🍺 `r/…/lastorders_v4` (Tavern)](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v4) | [`Rf+laOl1Bb92fUKlzfKQhRwHDJ4X6uuDwIcuZDKSFKw=`](https://gnoscan.io/transactions/details?txhash=45FFA568E97505BF767D42A5CDF290851C070C9E17EAEB83C0872E64329214AC&chainId=onyx-1) |
+| [🗺️ `r/…/questtimer_v4` (Quest Timer)](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v4) | [`E+hsl5wvvgq4glx3oMOqpHqePPYJLtMPqiNV+wgFNOQ=`](https://gnoscan.io/transactions/details?txhash=13E86C979C2FBE0AB8825C77A0C3AAA47A9E3CF6092ED30FAA2355FB080534E4&chainId=onyx-1) |
+
+
+**Latest end-to-end proof: [Demo run #10](https://github.com/Afar88/bellringer/actions/runs/47390186928)** (2026-12-04, commit `0653b44`). A **repeating bell rang twice**, then finished when its prepaid credit ran out, and a **bell with an argument** rang `Expire("2")`:
+
+| Step | What happened | Transaction |
+|---|---|---|
+| Open the tavern | `OpenBar("Bellringer judge demo", 60)` with 10000ugnot: 2 prepaid rings; repeating bell **#3** every 60s | [`z6S+PxTIsIsN3/X8IuGXXOZxigwy5GmPR7zhneVKxcc=`](https://gnoscan.io/transactions/details?txhash=CFA4BE3F14C8B08B0DDFF5FC22E1975CE6718A0C32E4698F47BCE19DE54AC5C7&chainId=onyx-1) |
+| Buy a round 1 ticket | `BuyTicket()` with 10000ugnot | [`5maXzeb4oQ3+gLa0WqfzIV6GE9lE79NgmyZXxmSpj/w=`](https://gnoscan.io/transactions/details?txhash=E66697CDE6F8A10DFE80B6B45AA7F3215E8613D944EFD3609B2657C664A98FFC&chainId=onyx-1) |
+| Post a quest | `PostQuestIn(…, 60, 1000)` with 6000ugnot: quest **2**, bell **#4** carries argument `2` | [`VDoSp29abeC6hZ3MMfRMno3kCu0Yl351oOM+jydJT40=`](https://gnoscan.io/transactions/details?txhash=543A12A76F5A6DE0BA859DCC31F44C9E8DE40AED18977E75A0E33E8F27494F8D&chainId=onyx-1) |
+| Keeper ring 1 (repeating bell) | Keeper calls `Close()`: bell #3 rung (1st), round 1 settled, round 2 opened | [`c0/mAJqpb6w+P8W/xUWw2JndzVScxunSd1WF5OdqfDA=`](https://gnoscan.io/transactions/details?txhash=734FE6009AA96FAC3E3FC5BFC545B0D899DDCD549CC6E9D2775585E4E76A7C30&chainId=onyx-1) |
+| Keeper rings the argument bell | Keeper calls `Expire("2")`: bell #4 **Rung**, quest **Expired**, reward refunded | [`7UvP6xlGJlvVYUSFs4mINy1IgQV6cylBPqeTpiVqOQ4=`](https://gnoscan.io/transactions/details?txhash=ED4BCFEB1946265BD5614485B38988372D4881057A7329413EA793A6256A390E&chainId=onyx-1) |
+| Buy a round 2 ticket | `BuyTicket()` with 10000ugnot | [`PfnjsGMUyfg+7ptsSeeOwbM6TVsO6PXx0gH12eSf6Ac=`](https://gnoscan.io/transactions/details?txhash=3DF9E3B06314C9F83EEE9B6C49E78EC1B33A4D5B0EE8F5F1D201F5D9E49FE807&chainId=onyx-1) |
+| Keeper ring 2 (repeating bell) | Keeper calls `Close()`: bell #3 rung (2nd), credit spent so the bell is **Finished** and the bar **Closed** | [`mmBSZHihYivPBn5NLrTlULVOMppQncayu0nJxo7u2bM=`](https://gnoscan.io/transactions/details?txhash=9A60526478A1622BCF067E4D2EB4E550B54E329A509DC6B2BB49C9C68EEED9B3&chainId=onyx-1) |
+
 
 See [DEMO_RESULTS.md](./DEMO_RESULTS.md) for the full record.
 
@@ -146,7 +165,7 @@ done
 (cd keeper && go test ./...)
 ~~~
 
-<!-- TEST_COUNTS -->
+CI runs **25 Gno tests** (bellhelper 5, Bell Tower 13, Tavern 4, Quest Timer 2, hello_bell 1) and **22 Go keeper tests**, plus `gno fmt`/`gno lint`, a Bash syntax check of the Demo workflow and a Docker build of the keeper. The Gno test VM is in-memory and mocked; the Demo workflow is the signed, on-chain walkthrough.
 
 ## Repository layout
 
