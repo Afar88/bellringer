@@ -10,6 +10,9 @@ import (
 	"time"
 )
 
+// Bell is one scheduled callback. Owner is the address that funded the tip
+// and receives it back on cancellation: the signing user for Schedule, and
+// the scheduling realm's own package address for ScheduleFromRealm.
 type Bell struct {
 	ID            string
 	Label         string
@@ -27,6 +30,14 @@ var bells = map[string]Bell{}
 var bellOrder []string
 var nextID int = 1
 var reservedTips int64
+
+// accountedBalance is the part of Bellringer's own ugnot balance that is
+// already accounted for: reserved tips plus any surplus absorbed when a bell
+// was created (over-payments, earlier stray transfers). createBell sets it to
+// the full balance; Ring and refunds subtract exactly the tip they pay out.
+// GNOT above accountedBalance is a new, unclaimed deposit, and only that
+// can fund ScheduleFromRealm. Invariant: balance >= accountedBalance >= reservedTips.
+var accountedBalance int64
 
 func RealmAddress() address {
 	return chain.PackageAddress("gno.land/r/demo/bellringer")
@@ -46,11 +57,14 @@ func Schedule(cur realm, label string, dueAt time.Time, target string, action st
 	if unsafe.OriginSend().String() != expected {
 		panic("only GNOT may be attached to Schedule")
 	}
-	return createBell(cur, label, dueAt, target, action, tip)
+	return createBell(cur, label, dueAt, target, action, tip, unsafe.OriginCaller())
 }
 
 // ScheduleFromRealm accepts a tip already transferred into this realm by
 // the target realm. A realm can schedule only its own target action.
+// The tip must be transferred to Bellringer in the same transaction, after
+// Bellringer's last state change; pre-existing surplus cannot pay for it.
+// A cancellation refunds the tip to the scheduling realm's package address.
 func ScheduleFromRealm(cur realm, label string, dueAt time.Time, target string, action string, tip int64) string {
 	previous := cur.Previous()
 	if !previous.IsCode() || previous.PkgPath() != target {
@@ -59,14 +73,35 @@ func ScheduleFromRealm(cur realm, label string, dueAt time.Time, target string, 
 	if tip <= 0 {
 		panic("tip must be positive")
 	}
-	balance := banker.NewReadonlyBanker().GetCoin(cur.Address(), "ugnot")
+	balance := ownBalance(cur)
+	if newDeposit(balance, accountedBalance) < tip {
+		panic("transfer the tip to Bellringer in this transaction before calling ScheduleFromRealm")
+	}
 	if balance < reservedTips+tip {
 		panic("Bellringer balance does not cover all reserved tips")
 	}
-	return createBell(cur, label, dueAt, target, action, tip)
+	return createBell(cur, label, dueAt, target, action, tip, chain.PackageAddress(previous.PkgPath()))
 }
 
-func createBell(cur realm, label string, dueAt time.Time, target string, action string, tip int64) string {
+// newDeposit is the GNOT that reached Bellringer since its last state change.
+func newDeposit(balance int64, accounted int64) int64 {
+	if balance <= accounted {
+		return 0
+	}
+	return balance - accounted
+}
+
+func ownBalance(cur realm) int64 {
+	return banker.NewReadonlyBanker().GetCoin(cur.Address(), "ugnot")
+}
+
+// syncBalance absorbs the whole current balance after a bell is created, so
+// the next ScheduleFromRealm can only claim GNOT that arrives after this point.
+func syncBalance(cur realm) {
+	accountedBalance = ownBalance(cur)
+}
+
+func createBell(cur realm, label string, dueAt time.Time, target string, action string, tip int64, owner address) string {
 	if strings.TrimSpace(label) == "" {
 		panic("label is required")
 	}
@@ -83,12 +118,13 @@ func createBell(cur realm, label string, dueAt time.Time, target string, action 
 	nextID++
 	bell := Bell{
 		ID: id, Label: label, DueAt: dueAt, Target: target,
-		Action: action, Tip: tip, Owner: unsafe.OriginCaller(),
+		Action: action, Tip: tip, Owner: owner,
 		SchedulerPath: cur.Previous().PkgPath(), Status: "Waiting",
 	}
 	bells[id] = bell
 	bellOrder = append(bellOrder, id)
 	reservedTips += tip
+	syncBalance(cur)
 	chain.Emit("BellScheduled", "bellID", id, "target", target, "action", action, "tip", strconv.FormatInt(tip, 10))
 	return id
 }
@@ -132,6 +168,7 @@ func Ring(cur realm, bellID string) {
 	bell.Ringer = ringer
 	bells[bellID] = bell
 	reservedTips -= bell.Tip
+	accountedBalance -= bell.Tip
 	chain.Emit("BellRung", "bellID", bellID, "ringer", ringer.String(), "tip", strconv.FormatInt(bell.Tip, 10))
 }
 
@@ -162,12 +199,23 @@ func CancelFromRealm(cur realm, bellID string) {
 }
 
 func refundBell(cur realm, bell Bell) {
+	to := refundAddress(bell)
 	bank := banker.NewBanker(banker.BankerTypeRealmSend, cur)
-	bank.SendCoins(cur.Address(), bell.Owner, chain.NewCoins(chain.NewCoin("ugnot", bell.Tip)))
+	bank.SendCoins(cur.Address(), to, chain.NewCoins(chain.NewCoin("ugnot", bell.Tip)))
 	bell.Status = "Cancelled"
 	bells[bell.ID] = bell
 	reservedTips -= bell.Tip
-	chain.Emit("BellCancelled", "bellID", bell.ID, "owner", bell.Owner.String(), "tip", strconv.FormatInt(bell.Tip, 10))
+	accountedBalance -= bell.Tip
+	chain.Emit("BellCancelled", "bellID", bell.ID, "owner", to.String(), "tip", strconv.FormatInt(bell.Tip, 10))
+}
+
+// refundAddress returns who funded the tip: the scheduling realm for
+// realm-scheduled bells, otherwise the user who called Schedule.
+func refundAddress(bell Bell) address {
+	if bell.SchedulerPath != "" {
+		return chain.PackageAddress(bell.SchedulerPath)
+	}
+	return bell.Owner
 }
 
 func canRing(bell Bell, previousPath string, now time.Time) bool {

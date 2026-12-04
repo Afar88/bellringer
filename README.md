@@ -21,7 +21,7 @@ The three lines show the three integration operations. The imports, persisted `b
 
 ### Common mistakes to avoid
 
-- **Skipping the transfer:** `ScheduleFromRealm` does not pull funds from another realm. Transfer the exact positive tip from your realm first; use `BankerTypeRealmSend` and the same amount in `ScheduleFromRealm`.
+- **Skipping the transfer:** `ScheduleFromRealm` does not pull funds from another realm. Transfer the exact positive tip from your realm first, in the same transaction and immediately before the call; use `BankerTypeRealmSend` and the same amount in `ScheduleFromRealm`. GNOT already sitting in Bellringer cannot pay for your bell.
 - **Registering the wrong target:** use `cur.PkgPath()` for the target. The scheduling call must come from that exact realm, and `Ring` must later be called from it too.
 - **Using a private or parameterized action:** the current keeper calls a public, exported action with no explicit arguments. The action name must match exactly (for example, `Settle`).
 - **Losing the bell ID:** persist the returned ID with the job. The sample keeps one ID only; a realm with multiple jobs should store one ID per job.
@@ -162,7 +162,7 @@ The poller is sequential. It validates every target path and action name before 
 
 1. Import the exact deployed Bellringer realm path in your realm. The current Onyx demo instance is `gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer`; use the path for the Bellringer instance whose keeper service you intend to use.
 2. In a user-originated scheduling call, validate the request and attached tip, transfer that exact positive GNOT tip from your realm with `BankerTypeRealmSend`, and call `ScheduleFromRealm(cross(cur), label, dueAt, cur.PkgPath(), "YourAction", tip)`. Persist the returned bell ID with the job.
-3. Expose `YourAction(cur realm)` as a public no-argument action. Check your own state and deadline, then call `bellringer.Ring(cross(cur), bellID)`. For early completion, call `CancelFromRealm(cross(cur), bellID)` before settling your own funds.
+3. Expose `YourAction(cur realm)` as a public no-argument action. Check your own state and deadline, then call `bellringer.Ring(cross(cur), bellID)`. For early completion, call `CancelFromRealm(cross(cur), bellID)` before settling your own funds. The refunded tip is sent to your realm's package address (the realm that paid it), not to the user who signed the scheduling transaction; forward it yourself if a user funded it (as Quest Timer does for its poster).
 
 You do not need to operate a separate keeper when integrating with a Bellringer instance whose keeper is already running; that keeper watches the bells stored in that instance. A separate keeper is only needed when you operate a different Bellringer instance or want independent keeper redundancy.
 
@@ -242,6 +242,14 @@ Gno's unit-test VM is mocked and in-memory. These tests cover the realm transiti
 - A direct Schedule call escrows the GNOT attached to the call. Realm integrations use ScheduleFromRealm after transferring the tip with their own realm banker; one realm cannot debit another realm's account.
 - Bellringer verifies the caller realm but does not verify that the target action is economically correct. Integrators must make their action idempotent and guard their own state transitions.
 - The keeper defaults to the existing Bellringer path for this Onyx deployment; set the BELLRINGER_PATH Actions variable only when using a different namespace. The keeper currently invokes only no-argument actions. Extend the queue format and bot together before integrating an action that requires arguments.
+
+## Security fixes (branch `fix/realm-tip-accounting`, not yet deployed)
+
+- **Realm-scheduled refunds go back to the scheduling realm.** Previously `CancelFromRealm` refunded the tip to the human who signed the scheduling transaction, even though the realm paid it. Realm bells now record the scheduling realm's package address as `Owner`, and refunds always go to `chain.PackageAddress(SchedulerPath)`. Direct `Schedule` bells still refund the signing user. Quest Timer now forwards the refunded tip to its poster.
+- **Surplus GNOT can no longer fund a realm's bell.** Previously `ScheduleFromRealm` only checked `balance >= reservedTips + tip`, so stray GNOT in Bellringer let any realm schedule without paying. Bellringer now tracks `accountedBalance` (reserved tips plus surplus absorbed when a bell is created; `Ring` and refunds subtract exactly what they pay out). `ScheduleFromRealm` requires `balance - accountedBalance >= tip`, i.e. a fresh deposit since Bellringer last accounted for its balance, in addition to the solvency check.
+- **Remaining limitation:** Gno does not tell a realm who sent it coins, so deposits are detected by balance delta, not per sender. GNOT sent directly to Bellringer outside the scheduling flow (a stray transfer, or a realm that transfers in one transaction and schedules in another) can be claimed once by the next `ScheduleFromRealm` caller; creating that bell absorbs it. Solvency is unaffected (`balance >= reservedTips` always holds) and a realm's tip cannot be taken by someone else as long as it transfers and schedules in the same call. Never transfer a tip without scheduling in the same call.
+- `RealmAddress()` still returns `gno.land/r/demo/bellringer`; that is the namespace placeholder that `scripts/configure-namespace.sh` rewrites before deployment (the live Onyx source returns the deployed `g1lvrf…/bellringer` address), so it is not a bug. It is unused inside this repo.
+- **Redeploy needed:** Gno packages are immutable, so the live Onyx `bellringer` and `questtimer_v2` still have the old behaviour. Shipping the fix means deploying new versioned paths (for example `bellringer_v2`, plus `questtimer_v3` and `lastorders_v3` importing it), then updating `BELLRINGER_PATH`, the keeper default, workflows and links.
 
 ## Additional integration coverage
 

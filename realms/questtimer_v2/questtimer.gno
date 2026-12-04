@@ -86,9 +86,12 @@ func completeQuest(cur realm) {
 	if quest.Status != "Open" || !canCompleteQuest(quest.Status, quest.Deadline, time.Now()) {
 		panic("quest is not open or its deadline has passed")
 	}
+	// Bellringer refunds the tip to this realm (the scheduler); forward it
+	// to the poster who funded it.
 	bellringer.CancelFromRealm(cross(cur), quest.BellID)
 	completer := unsafe.OriginCaller()
 	bank := banker.NewBanker(banker.BankerTypeRealmSend, cur)
+	bank.SendCoins(cur.Address(), quest.Poster, chain.NewCoins(chain.NewCoin("ugnot", QUEST_TIP)))
 	bank.SendCoins(cur.Address(), completer, chain.NewCoins(chain.NewCoin("ugnot", quest.Reward)))
 	quest.Status = "Completed"
 	quest.Completer = completer
