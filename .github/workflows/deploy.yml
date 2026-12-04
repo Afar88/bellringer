@@ -294,12 +294,17 @@ jobs:
               printf '%s\n' "$simulation_output" >&2
             fi
             printf 'Gas simulation for %s:\n%s\n' "$path" "$simulation_output"
-            suggested_gas="$(printf '%s\n' "$simulation_output" | sed -nE 's/.*suggested gas-wanted[^:]*:[[:space:]]*([0-9]+).*/\1/p' | tail -n 1)"
+            # gnokey prints "suggested gas-wanted (gas used + 5%): N" when the
+            # simulation runs out of gas, and "(suggested, with 5% margin: N)"
+            # when it succeeds; accept either.
+            suggested_gas="$(printf '%s\n' "$simulation_output" | sed -nE \
+              -e 's/.*suggested gas-wanted[^:]*:[[:space:]]*([0-9]+).*/\1/p' \
+              -e 's/.*suggested, with 5% margin:[[:space:]]*([0-9]+).*/\1/p' | tail -n 1)"
             if [[ "$suggested_gas" =~ ^[0-9]+$ ]]; then
               gas_wanted="$(gas_with_margin "$suggested_gas")"
             else
-              echo "::warning::Simulation did not include a parseable gas recommendation; using the 10000000 fallback."
-              gas_wanted=10000000
+              echo "::warning::Simulation did not include a parseable gas recommendation; using the $DEPLOY_GAS_CAP cap."
+              gas_wanted=$DEPLOY_GAS_CAP
             fi
             gas_fee="$(gas_fee_for_wanted "$gas_wanted")"
 
