@@ -22,20 +22,36 @@ const (
 	defaultRPC            = "https://rpc.onyx.testnets.gno.land:443"
 	defaultChainID        = "onyx-1"
 	defaultLimit          = 100
-	defaultBellringerPath = "gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v2"
+	defaultBellringerPath = "gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v3"
 )
 
 var (
-	targetPattern         = regexp.MustCompile("^gno\\.land/r/[a-zA-Z0-9._/-]+$")
-	bellringerPathPattern = regexp.MustCompile(`/bellringer_v[0-9]+$`)
-	actionPattern         = regexp.MustCompile("^[A-Z][A-Za-z0-9_]*$")
-	suggestedGasPattern   = regexp.MustCompile(`suggested gas-wanted[^:]*:[[:space:]]*([0-9]+)`)
+	targetPattern = regexp.MustCompile("^gno\\.land/r/[a-zA-Z0-9._/-]+$")
+	// Only the current Bell Tower (v3) is accepted; earlier versions are retired.
+	bellringerPathPattern = regexp.MustCompile(`/bellringer_v3$`)
+	// argPattern mirrors bellhelper.ValidArg: 1-64 safe characters, never
+	// starting with a space or "-" so it can't be mistaken for a flag.
+	argPattern          = regexp.MustCompile(`^[A-Za-z0-9._:][A-Za-z0-9 ._:-]{0,63}$`)
+	actionPattern       = regexp.MustCompile("^[A-Z][A-Za-z0-9_]*$")
+	idPattern           = regexp.MustCompile("^[0-9]+$")
+	suggestedGasPattern = regexp.MustCompile(`suggested gas-wanted[^:]*:[[:space:]]*([0-9]+)`)
 )
 
 type BellCall struct {
 	ID     string
 	Target string
 	Action string
+	Arg    string // optional single argument; "" for a no-argument action
+}
+
+// callArgs returns the gnokey MsgCall arguments for a due bell. A bell with
+// an argument passes it as the action's single string parameter.
+func (c BellCall) callArgs() []string {
+	args := []string{"maketx", "call", "-pkgpath", c.Target, "-func", c.Action}
+	if c.Arg != "" {
+		args = append(args, "-args", c.Arg)
+	}
+	return args
 }
 
 // gnokey's vm/qeval_json response contains typed Amino values. The current
@@ -221,13 +237,14 @@ func pollDueBells(ctx context.Context, binary, chainID, rpc, bellPath, keyHome s
 
 	var failures []error
 	for _, call := range calls {
-		log.Printf("ringing bell %s by calling %s.%s", call.ID, call.Target, call.Action)
-		baseArgs := []string{"maketx", "call", "-pkgpath", call.Target, "-func", call.Action}
+		if call.Arg != "" {
+			log.Printf("ringing bell %s by calling %s.%s(%q)", call.ID, call.Target, call.Action, call.Arg)
+		} else {
+			log.Printf("ringing bell %s by calling %s.%s()", call.ID, call.Target, call.Action)
+		}
+		baseArgs := call.callArgs()
 		gasWanted := simulateGasWanted(ctx, binary, baseArgs, chainID, rpc, "bellringer-keeper", keyHome)
-		out, err := command(ctx, binary, strings.NewReader("\n"),
-			"maketx", "call",
-			"-pkgpath", call.Target,
-			"-func", call.Action,
+		txArgs := append(append([]string{}, baseArgs...),
 			"-gas-fee", fmt.Sprintf("%dugnot", gasFeeForWanted(gasWanted)),
 			"-gas-wanted", fmt.Sprintf("%d", gasWanted),
 			"-chainid", chainID,
@@ -236,6 +253,7 @@ func pollDueBells(ctx context.Context, binary, chainID, rpc, bellPath, keyHome s
 			"-insecure-password-stdin",
 			"bellringer-keeper",
 			"--home", keyHome)
+		out, err := command(ctx, binary, strings.NewReader("\n"), txArgs...)
 		if err != nil {
 			failures = append(failures, fmt.Errorf("bell %s: %w: %s", call.ID, err, strings.TrimSpace(out)))
 			continue
@@ -402,14 +420,20 @@ func parseQueue(queue string) ([]BellCall, error) {
 			continue
 		}
 		parts := strings.Split(line, "|")
-		if len(parts) != 3 {
+		if len(parts) != 3 && len(parts) != 4 {
 			return nil, fmt.Errorf("malformed due-bell row %q", line)
 		}
 		call := BellCall{ID: parts[0], Target: parts[1], Action: parts[2]}
-		if call.ID == "" || !targetPattern.MatchString(call.Target) || !actionPattern.MatchString(call.Action) {
+		if len(parts) == 4 {
+			call.Arg = parts[3]
+			if !argPattern.MatchString(call.Arg) {
+				return nil, fmt.Errorf("rejected unsafe bell argument in row %q", line)
+			}
+		}
+		if !idPattern.MatchString(call.ID) || !targetPattern.MatchString(call.Target) || !actionPattern.MatchString(call.Action) {
 			return nil, fmt.Errorf("rejected unsafe due-bell row %q", line)
 		}
-		key := call.ID + "|" + call.Target + "|" + call.Action
+		key := line
 		if seen[key] {
 			continue
 		}

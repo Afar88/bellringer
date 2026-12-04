@@ -18,11 +18,13 @@ if ! grep -R -q 'gno.land/r/demo' "$root/realms" "$root/README.md" "$root/.githu
   exit 1
 fi
 
-find "$root/realms" -type f \( -name '*.gno' -o -name 'gnomod.toml' \) -print0 |
-  xargs -0 sed -i "s#gno.land/r/demo#gno.land/r/$address#g"
+# Realms and the bellhelper pure package: r/demo -> r/<address>, and the
+# bellhelper import p/demo/bellhelper -> p/<address>/bellhelper.
+find "$root/realms" "$root/packages" "$root/examples" -type f \( -name '*.gno' -o -name 'gnomod.toml' \) -print0 |
+  xargs -0 sed -i -e "s#gno.land/r/demo#gno.land/r/$address#g" -e "s#gno.land/p/demo/bellhelper#gno.land/p/$address/bellhelper#g"
 sed -i "s#gno.land/r/demo#gno.land/r/$address#g" "$root/README.md" "$root/.github/workflows/keeper.yml" "$root/.github/workflows/demo.yml"
 sed -i "s#gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e#gno.land/r/$address#g" "$root/README.md" "$root/keeper/main.go" "$root/.github/workflows/keeper.yml" "$root/.github/workflows/demo.yml"
 sed -i "s#DEMO_ADDRESS: g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e#DEMO_ADDRESS: $address#" "$root/.github/workflows/demo.yml"
 
 echo "Configured all realm imports and deployment paths for gno.land/r/$address."
-echo "Review the diff and deploy Bellringer before its two importing realms."
+echo "Review the diff, then deploy p/bellhelper, bellringer_v3, lastorders_v4 and questtimer_v4 in that order."

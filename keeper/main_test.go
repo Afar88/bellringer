@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -114,14 +115,12 @@ func TestResolveBellringerPathAllowsOverrideAndRejectsInvalidPath(t *testing.T) 
 	if _, err := resolveBellringerPath("https://example.com/bellringer"); err == nil {
 		t.Fatal("invalid non-realm path must be rejected")
 	}
-	versioned := "gno.land/r/g1abc/bellringer_v2"
-	if got, err := resolveBellringerPath(versioned); err != nil || got != versioned {
-		t.Fatalf("versioned path = %q, %v; want %q", got, err, versioned)
+	for _, retired := range []string{"gno.land/r/g1abc/bellringer", "gno.land/r/g1abc/bellringer_v1", "gno.land/r/g1abc/bellringer_v4", "gno.land/r/g1abc/bellringer_v30"} {
+		if _, err := resolveBellringerPath(retired); err == nil {
+			t.Fatalf("retired or unknown Bell Tower path %q must be rejected", retired)
+		}
 	}
-	if _, err := resolveBellringerPath("gno.land/r/g1abc/bellringer"); err == nil {
-		t.Fatal("the unversioned pre-fix Bell Tower path must be rejected")
-	}
-	if _, err := resolveBellringerPath("gno.land/r/g1abc/lastorders_v3"); err == nil {
+	if _, err := resolveBellringerPath("gno.land/r/g1abc/lastorders_v4"); err == nil {
 		t.Fatal("a non-Bellringer realm path must be rejected")
 	}
 }
@@ -198,5 +197,55 @@ func TestPollBackoffCapsAtThirtySeconds(t *testing.T) {
 	}
 	if got := pollBackoff(2*time.Second, 8); got != 30*time.Second {
 		t.Fatalf("capped retry delay = %s, want 30s", got)
+	}
+}
+
+func TestParseQueueWithArguments(t *testing.T) {
+	got, err := parseQueue("3|gno.land/r/g1abc/lastorders_v4|Close\n4|gno.land/r/g1abc/questtimer_v4|Expire|12\n5|gno.land/r/g1abc/x|Greet|Round 3: last-orders_ok.\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []BellCall{
+		{ID: "3", Target: "gno.land/r/g1abc/lastorders_v4", Action: "Close"},
+		{ID: "4", Target: "gno.land/r/g1abc/questtimer_v4", Action: "Expire", Arg: "12"},
+		{ID: "5", Target: "gno.land/r/g1abc/x", Action: "Greet", Arg: "Round 3: last-orders_ok."},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %d calls, want %d", len(got), len(want))
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("call %d = %+v, want %+v", i, got[i], want[i])
+		}
+	}
+}
+
+func TestRejectUnsafeArguments(t *testing.T) {
+	long := strings.Repeat("a", 65)
+	for _, row := range []string{
+		"4|gno.land/r/g1abc/q|Expire|-gas-fee",
+		"4|gno.land/r/g1abc/q|Expire| leading",
+		"4|gno.land/r/g1abc/q|Expire|$(id)",
+		"4|gno.land/r/g1abc/q|Expire|a;b",
+		"4|gno.land/r/g1abc/q|Expire|",
+		"4|gno.land/r/g1abc/q|Expire|" + long,
+		"4|gno.land/r/g1abc/q|Expire|a|b",
+		"x4|gno.land/r/g1abc/q|Expire",
+	} {
+		if _, err := parseQueue(row); err == nil {
+			t.Fatalf("row %q must be rejected", row)
+		}
+	}
+}
+
+func TestCallArgsPassesArgumentOnlyWhenPresent(t *testing.T) {
+	plain := BellCall{ID: "1", Target: "gno.land/r/g1abc/lastorders_v4", Action: "Close"}
+	if got := strings.Join(plain.callArgs(), " "); got != "maketx call -pkgpath gno.land/r/g1abc/lastorders_v4 -func Close" {
+		t.Fatalf("zero-arg call = %q", got)
+	}
+	withArg := BellCall{ID: "2", Target: "gno.land/r/g1abc/questtimer_v4", Action: "Expire", Arg: "7"}
+	args := withArg.callArgs()
+	if len(args) != 8 || args[6] != "-args" || args[7] != "7" {
+		t.Fatalf("one-arg call = %q", args)
 	}
 }

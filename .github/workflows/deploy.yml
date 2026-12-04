@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       step:
-        description: "address: show deployment wallet and balance; deploy: deploy Bellringer and the versioned demo realms"
+        description: "address: show deployment wallet and balance; deploy: deploy bellhelper, Bellringer v3 and the versioned demo realms"
         required: true
         type: choice
         options:
@@ -32,8 +32,8 @@ jobs:
       # The demo realms live under this wallet's namespace. Refuse to deploy
       # from any other wallet so the versioned paths stay in the same namespace.
       EXPECTED_DEPLOYER: g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e
-      # bellringer_v2 (with its larger test file) needs ~30M gas to add;
-      # Onyx's block MaxGas is 3B, so 50M leaves headroom for the 30% margin.
+      # Packages are deployed without their _test.gno files (tests run in CI),
+      # which keeps AddPackage well under this cap. Onyx's block MaxGas is 3B.
       DEPLOY_GAS_CAP: 50000000
     steps:
       - uses: actions/checkout@v4
@@ -244,10 +244,14 @@ jobs:
             printf '%sugnot' "$gas_fee"
           }
 
+          # deploy_package KIND NAME SOURCE_DIR (KIND is r for a realm, p for a pure package)
           deploy_package() {
-            local name="$1"
-            local path="gno.land/r/$ADDRESS/$name"
-            local url="https://onyx.testnets.gno.land/r/$ADDRESS/$name"
+            local kind="$1"
+            local name="$2"
+            local source_dir="$3"
+            local path="gno.land/$kind/$ADDRESS/$name"
+            local url="https://onyx.testnets.gno.land/$kind/$ADDRESS/$name"
+            local pkg_dir
             local status output tx_hash
             local simulation_output suggested_gas gas_wanted gas_fee
             local simulation_gas_wanted=$DEPLOY_GAS_CAP simulation_gas_fee
@@ -275,13 +279,19 @@ jobs:
                 ;;
             esac
 
+            # Stage the package without test files: tests run in CI, and
+            # leaving them out keeps AddPackage gas and storage deposit small.
+            pkg_dir="$(mktemp -d)"
+            find "$source_dir" -maxdepth 1 -type f \( -name '*.gno' -o -name 'gnomod.toml' \) \
+              ! -name '*_test.gno' ! -name '*_filetest.gno' -exec cp {} "$pkg_dir/" \;
+
             # Simulate with the maximum allowed gas and a fee meeting Onyx's
             # 1ugnot/1000gas minimum plus 10%, so estimation is not rejected first.
             simulation_gas_fee="$(gas_fee_for_wanted "$simulation_gas_wanted")"
             simulation_output=""
             if ! simulation_output="$(printf '\n' | "$GNOKEY" maketx addpkg \
               -pkgpath "$path" \
-              -pkgdir "./realms/$name" \
+              -pkgdir "$pkg_dir" \
               -gas-fee "$simulation_gas_fee" \
               -gas-wanted "$simulation_gas_wanted" \
               -chainid "$GNOLAND_CHAIN_ID" \
@@ -311,7 +321,7 @@ jobs:
             printf 'Submitting %s with gas-wanted=%s (30%% margin, capped at %s) and gas-fee=%s\n' "$path" "$gas_wanted" "$DEPLOY_GAS_CAP" "$gas_fee"
             if output="$(printf '\n' | "$GNOKEY" maketx addpkg \
               -pkgpath "$path" \
-              -pkgdir "./realms/$name" \
+              -pkgdir "$pkg_dir" \
               -gas-fee "$gas_fee" \
               -gas-wanted "$gas_wanted" \
               -chainid "$GNOLAND_CHAIN_ID" \
@@ -341,9 +351,11 @@ jobs:
             fi
           }
 
-          # Dependency order: demo realms import Bellringer.
-          deploy_package bellringer_v2
-          deploy_package lastorders_v3
-          deploy_package questtimer_v3
+          # Dependency order: every realm imports bellhelper, and the two demo
+          # realms import Bellringer.
+          deploy_package p bellhelper ./packages/bellhelper
+          deploy_package r bellringer_v3 ./realms/bellringer_v3
+          deploy_package r lastorders_v4 ./realms/lastorders_v4
+          deploy_package r questtimer_v4 ./realms/questtimer_v4
 
-          printf '\nSet this Actions repository variable exactly:\nBELLRINGER_PATH=gno.land/r/%s/bellringer_v2\n' "$ADDRESS"
+          printf '\nThe keeper default is this Bell Tower. If the BELLRINGER_PATH Actions variable is set, it must be exactly:\nBELLRINGER_PATH=gno.land/r/%s/bellringer_v3\n' "$ADDRESS"

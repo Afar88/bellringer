@@ -1,42 +1,32 @@
+// Package hello_bell is the smallest Bellringer integration: schedule a
+// bell, and ring it from the target action. bellhelper checks the attached
+// tip; Bellringer pulls exactly that tip with a banker scoped to this message.
 package hello_bell
 
 import (
-	"chain"
 	"chain/banker"
 	"chain/runtime"
-	"chain/runtime/unsafe"
-	bellringer "gno.land/r/demo/bellringer_v2"
 	"time"
+
+	"gno.land/p/demo/bellhelper"
+	bellringer "gno.land/r/demo/bellringer_v3"
 )
 
 var bellID string
 var helloCount int
 
-// ScheduleHello escrows an attached GNOT tip and registers Hello as the target action.
+// ScheduleHello schedules Hello at dueAt; attach exactly `tip` ugnot.
 func ScheduleHello(cur realm, dueAt time.Time, tip int64) string {
 	runtime.AssertOriginCall()
-	if !cur.Previous().IsUserCall() {
-		panic("ScheduleHello must be called directly by a user")
-	}
-	if tip <= 0 || unsafe.OriginSend().AmountOf("ugnot") != tip ||
-		unsafe.OriginSend().String() != chain.NewCoins(chain.NewCoin("ugnot", tip)).String() {
-		panic("attach exactly the positive keeper tip in GNOT")
-	}
-	banker.NewBanker(banker.BankerTypeRealmSend, cur).SendCoins(
-		cur.Address(),
-		chain.PackageAddress("gno.land/r/demo/bellringer_v2"),
-		chain.NewCoins(chain.NewCoin("ugnot", tip)),
-	)
-	bellID = bellringer.ScheduleFromRealm(cross(cur), "hello", dueAt, cur.PkgPath(), "Hello", tip)
+	bellhelper.RequireUgnot(tip)
+	pay := banker.NewBanker(banker.BankerTypeOriginSend, cur)
+	bellID = bellringer.ScheduleFromRealm(cross(cur), pay, "hello", dueAt, "Hello", "", tip)
 	return bellID
 }
 
-// Hello is the public no-argument action called by the keeper after the deadline.
+// Hello is the target action a keeper calls once the bell is due.
 func Hello(cur realm) {
 	runtime.AssertOriginCall()
-	if !cur.Previous().IsUserCall() {
-		panic("Hello must be triggered by a keeper/user transaction")
-	}
 	bellringer.Ring(cross(cur), bellID)
 	helloCount++
 }
