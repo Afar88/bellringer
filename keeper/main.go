@@ -19,16 +19,17 @@ import (
 )
 
 const (
-	defaultRPC     = "https://rpc.onyx.testnets.gno.land:443"
-	defaultChainID = "onyx-1"
-	defaultLimit   = 100
-	defaultBellringerPath = "gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer"
+	defaultRPC            = "https://rpc.onyx.testnets.gno.land:443"
+	defaultChainID        = "onyx-1"
+	defaultLimit          = 100
+	defaultBellringerPath = "gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v2"
 )
 
 var (
-	targetPattern = regexp.MustCompile("^gno\\.land/r/[a-zA-Z0-9._/-]+$")
-	actionPattern = regexp.MustCompile("^[A-Z][A-Za-z0-9_]*$")
-	suggestedGasPattern = regexp.MustCompile(`suggested gas-wanted[^:]*:[[:space:]]*([0-9]+)`)
+	targetPattern         = regexp.MustCompile("^gno\\.land/r/[a-zA-Z0-9._/-]+$")
+	bellringerPathPattern = regexp.MustCompile(`/bellringer(_v[0-9]+)?$`)
+	actionPattern         = regexp.MustCompile("^[A-Z][A-Za-z0-9_]*$")
+	suggestedGasPattern   = regexp.MustCompile(`suggested gas-wanted[^:]*:[[:space:]]*([0-9]+)`)
 )
 
 type BellCall struct {
@@ -276,7 +277,7 @@ func resolveBellringerPath(value string) (string, error) {
 	if path == "" {
 		path = defaultBellringerPath
 	}
-	if !targetPattern.MatchString(path) || !strings.HasSuffix(path, "/bellringer") {
+	if !targetPattern.MatchString(path) || !bellringerPathPattern.MatchString(path) {
 		return "", fmt.Errorf("invalid Bellringer realm path %q", path)
 	}
 	return path, nil

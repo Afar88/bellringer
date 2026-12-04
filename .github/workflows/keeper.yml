@@ -19,7 +19,7 @@ jobs:
     env:
       KEEPER_MNEMONIC: ${{ secrets.KEEPER_MNEMONIC || secrets.GNO_MNEMONIC }}
       KEEPER_MODE: once
-      BELLRINGER_PATH: ${{ vars.BELLRINGER_PATH || 'gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer' }}
+      BELLRINGER_PATH: ${{ vars.BELLRINGER_PATH || 'gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v2' }}
       GNOLAND_CHAIN_ID: onyx-1
       GNOLAND_RPC: https://rpc.onyx.testnets.gno.land:443
     steps:

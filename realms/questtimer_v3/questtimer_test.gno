@@ -1,4 +1,4 @@
-package questtimer_v2
+package questtimer_v3
 
 import (
 	"chain"
@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"gno.land/p/nt/testutils/v0"
-	"gno.land/r/demo/bellringer"
+	bellringer "gno.land/r/demo/bellringer_v2"
 )
 
 func TestQuestDeadlineTransitions(_ realm, t *testing.T) {
@@ -34,8 +34,8 @@ func TestQuestDeadlineTransitions(_ realm, t *testing.T) {
 func TestQuestExpiryRefundAndEarlyCompletionCancel(cur realm, t *testing.T) {
 	poster := testutils.TestAddress("quest-expiry-poster")
 	keeper := testutils.TestAddress("quest-expiry-keeper")
-	questAddress := chain.PackageAddress("gno.land/r/demo/questtimer_v2")
-	bellAddress := chain.PackageAddress("gno.land/r/demo/bellringer")
+	questAddress := chain.PackageAddress("gno.land/r/demo/questtimer_v3")
+	bellAddress := chain.PackageAddress("gno.land/r/demo/bellringer_v2")
 	reward := int64(10000)
 
 	testing.IssueCoins(questAddress, chain.NewCoins(chain.NewCoin("ugnot", reward+QUEST_TIP)))

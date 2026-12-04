@@ -1,4 +1,4 @@
-package lastorders_v2
+package lastorders_v3
 
 import (
 	"chain"
@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"gno.land/p/nt/testutils/v0"
-	"gno.land/r/demo/bellringer"
+	bellringer "gno.land/r/demo/bellringer_v2"
 )
 
 func TestPseudoRandomWinnerIndex(_ realm, t *testing.T) {
@@ -29,8 +29,8 @@ func TestRaffleCloseMovesTicketPotAndKeeperTip(cur realm, t *testing.T) {
 	creator := testutils.TestAddress("raffle-coin-creator")
 	buyer := testutils.TestAddress("raffle-coin-buyer")
 	keeper := testutils.TestAddress("raffle-coin-keeper")
-	raffleAddress := chain.PackageAddress("gno.land/r/demo/lastorders_v2")
-	bellAddress := chain.PackageAddress("gno.land/r/demo/bellringer")
+	raffleAddress := chain.PackageAddress("gno.land/r/demo/lastorders_v3")
+	bellAddress := chain.PackageAddress("gno.land/r/demo/bellringer_v2")
 
 	// The test banker is explicitly credited exactly as the two incoming
 	// GNOT messages would fund this realm: the 5,000ugnot creation tip and

@@ -1,11 +1,11 @@
-package lastorders_v2
+package lastorders_v3
 
 import (
 	"chain"
 	"chain/banker"
 	"chain/runtime"
 	"chain/runtime/unsafe"
-	"gno.land/r/demo/bellringer"
+	bellringer "gno.land/r/demo/bellringer_v2"
 	"strconv"
 	"time"
 )
@@ -50,7 +50,7 @@ func createRaffle(cur realm, label string, closesAt time.Time) string {
 	}
 
 	bank := banker.NewBanker(banker.BankerTypeRealmSend, cur)
-	bank.SendCoins(cur.Address(), chain.PackageAddress("gno.land/r/demo/bellringer"), chain.NewCoins(chain.NewCoin("ugnot", RAFFLE_TIP)))
+	bank.SendCoins(cur.Address(), chain.PackageAddress("gno.land/r/demo/bellringer_v2"), chain.NewCoins(chain.NewCoin("ugnot", RAFFLE_TIP)))
 	bellID := bellringer.ScheduleFromRealm(cross(cur), label, closesAt, cur.PkgPath(), "Close", RAFFLE_TIP)
 
 	raffle = Raffle{

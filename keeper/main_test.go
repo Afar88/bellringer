@@ -92,7 +92,6 @@ func TestExtractTxHash(t *testing.T) {
 	}
 }
 
-
 func TestResolveBellringerPathUsesDeployedDefault(t *testing.T) {
 	got, err := resolveBellringerPath("")
 	if err != nil {
@@ -114,6 +113,13 @@ func TestResolveBellringerPathAllowsOverrideAndRejectsInvalidPath(t *testing.T) 
 	}
 	if _, err := resolveBellringerPath("https://example.com/bellringer"); err == nil {
 		t.Fatal("invalid non-realm path must be rejected")
+	}
+	versioned := "gno.land/r/g1abc/bellringer_v2"
+	if got, err := resolveBellringerPath(versioned); err != nil || got != versioned {
+		t.Fatalf("versioned path = %q, %v; want %q", got, err, versioned)
+	}
+	if _, err := resolveBellringerPath("gno.land/r/g1abc/lastorders_v3"); err == nil {
+		t.Fatal("a non-Bellringer realm path must be rejected")
 	}
 }
 

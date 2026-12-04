@@ -1,4 +1,4 @@
-package bellringer
+package bellringer_v2
 
 import (
 	"chain"
@@ -70,7 +70,7 @@ func TestDerivedBellStatuses(_ realm, t *testing.T) {
 // crossings and verifies the TestBanker coin table, not just the status helper.
 func TestCancelRefundMovesCoins(cur realm, t *testing.T) {
 	owner := testutils.TestAddress("bell-cancel-owner")
-	bellAddress := chain.PackageAddress("gno.land/r/demo/bellringer")
+	bellAddress := chain.PackageAddress("gno.land/r/demo/bellringer_v2")
 	tip := int64(7000)
 
 	testing.IssueCoins(bellAddress, chain.NewCoins(chain.NewCoin("ugnot", tip)))
@@ -98,7 +98,7 @@ func TestCancelRefundMovesCoins(cur realm, t *testing.T) {
 // BankerTypeRealmSend transfer), signed by `signer`.
 func scheduleAsRealm(cur realm, signer address, path string, paid int64, tip int64) string {
 	if paid > 0 {
-		testing.IssueCoins(chain.PackageAddress("gno.land/r/demo/bellringer"), chain.NewCoins(chain.NewCoin("ugnot", paid)))
+		testing.IssueCoins(chain.PackageAddress("gno.land/r/demo/bellringer_v2"), chain.NewCoins(chain.NewCoin("ugnot", paid)))
 	}
 	testing.SetOriginCaller(signer)
 	testing.SetOriginSend(chain.Coins{})
@@ -111,7 +111,7 @@ func scheduleAsRealm(cur realm, signer address, path string, paid int64, tip int
 // globals, which cannot happen on chain (Bellringer's balance only moves
 // through its own banker or incoming transfers).
 func alignLedger() {
-	accountedBalance = banker.NewReadonlyBanker().GetCoin(chain.PackageAddress("gno.land/r/demo/bellringer"), "ugnot")
+	accountedBalance = banker.NewReadonlyBanker().GetCoin(chain.PackageAddress("gno.land/r/demo/bellringer_v2"), "ugnot")
 }
 
 func TestRefundAddressPolicy(_ realm, t *testing.T) {
@@ -137,7 +137,7 @@ func TestCancelFromRealmRefundsSchedulingRealm(cur realm, t *testing.T) {
 	signer := testutils.TestAddress("realm-refund-signer")
 	path := "gno.land/r/demo/refundrealm"
 	realmAddress := chain.PackageAddress(path)
-	bellAddress := chain.PackageAddress("gno.land/r/demo/bellringer")
+	bellAddress := chain.PackageAddress("gno.land/r/demo/bellringer_v2")
 	tip := int64(5000)
 	bank := banker.NewReadonlyBanker()
 	bellBefore := bank.GetCoin(bellAddress, "ugnot")
@@ -175,7 +175,7 @@ func TestSurplusCannotFundRealmSchedule(cur realm, t *testing.T) {
 	signer := testutils.TestAddress("surplus-signer")
 	honest := "gno.land/r/demo/honestrealm"
 	freeloader := "gno.land/r/demo/freeloader"
-	bellAddress := chain.PackageAddress("gno.land/r/demo/bellringer")
+	bellAddress := chain.PackageAddress("gno.land/r/demo/bellringer_v2")
 	tip := int64(5000)
 	bank := banker.NewReadonlyBanker()
 
@@ -238,7 +238,7 @@ func TestRealmRingFlowAndBookkeeping(cur realm, t *testing.T) {
 	signer := testutils.TestAddress("ring-flow-signer")
 	keeper := testutils.TestAddress("ring-flow-keeper")
 	path := "gno.land/r/demo/ringflow"
-	bellAddress := chain.PackageAddress("gno.land/r/demo/bellringer")
+	bellAddress := chain.PackageAddress("gno.land/r/demo/bellringer_v2")
 	tip := int64(6000)
 	bank := banker.NewReadonlyBanker()
 	reservedBefore := reservedTips

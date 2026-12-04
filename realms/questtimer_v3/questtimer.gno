@@ -1,11 +1,11 @@
-package questtimer_v2
+package questtimer_v3
 
 import (
 	"chain"
 	"chain/banker"
 	"chain/runtime"
 	"chain/runtime/unsafe"
-	"gno.land/r/demo/bellringer"
+	bellringer "gno.land/r/demo/bellringer_v2"
 	"strconv"
 	"time"
 )
@@ -50,7 +50,7 @@ func postQuest(cur realm, title string, deadline time.Time, reward int64) string
 	}
 
 	bank := banker.NewBanker(banker.BankerTypeRealmSend, cur)
-	bank.SendCoins(cur.Address(), chain.PackageAddress("gno.land/r/demo/bellringer"), chain.NewCoins(chain.NewCoin("ugnot", QUEST_TIP)))
+	bank.SendCoins(cur.Address(), chain.PackageAddress("gno.land/r/demo/bellringer_v2"), chain.NewCoins(chain.NewCoin("ugnot", QUEST_TIP)))
 	bellID := bellringer.ScheduleFromRealm(cross(cur), title, deadline, cur.PkgPath(), "Expire", QUEST_TIP)
 	quest = Quest{
 		BellID: bellID, Title: title, Poster: unsafe.OriginCaller(),

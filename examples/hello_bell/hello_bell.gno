@@ -5,7 +5,7 @@ import (
 	"chain/banker"
 	"chain/runtime"
 	"chain/runtime/unsafe"
-	"gno.land/r/demo/bellringer"
+	bellringer "gno.land/r/demo/bellringer_v2"
 	"time"
 )
 
@@ -24,7 +24,7 @@ func ScheduleHello(cur realm, dueAt time.Time, tip int64) string {
 	}
 	banker.NewBanker(banker.BankerTypeRealmSend, cur).SendCoins(
 		cur.Address(),
-		chain.PackageAddress("gno.land/r/demo/bellringer"),
+		chain.PackageAddress("gno.land/r/demo/bellringer_v2"),
 		chain.NewCoins(chain.NewCoin("ugnot", tip)),
 	)
 	bellID = bellringer.ScheduleFromRealm(cross(cur), "hello", dueAt, cur.PkgPath(), "Hello", tip)

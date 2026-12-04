@@ -29,6 +29,9 @@ jobs:
       GNOLAND_RPC: https://rpc.onyx.testnets.gno.land:443
       GNOKEY: /home/runner/.gno/bin/gnokey
       DEPLOY_KEY_NAME: bellringer-deployer
+      # The demo realms live under this wallet's namespace. Refuse to deploy
+      # from any other wallet so the versioned paths stay in the same namespace.
+      EXPECTED_DEPLOYER: g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e
     steps:
       - uses: actions/checkout@v4
 
@@ -161,6 +164,11 @@ jobs:
 
           # Always report the recovered address before attempting the balance query.
           printf 'Address: %s\n' "$ADDRESS"
+          if [[ "$ADDRESS" != "$EXPECTED_DEPLOYER" ]]; then
+            echo "::error::Recovered deployer $ADDRESS is not the expected deployer $EXPECTED_DEPLOYER; refusing to continue."
+            exit 1
+          fi
+          printf 'Deployer address matches the expected wallet: %s\n' "$EXPECTED_DEPLOYER"
 
           BALANCE_RESULT="$("$GNOKEY" query "bank/balances/$ADDRESS" -remote "$GNOLAND_RPC" 2>/dev/null)" || {
             echo "::error::Could not read the wallet's Onyx balance."
@@ -326,8 +334,8 @@ jobs:
           }
 
           # Dependency order: demo realms import Bellringer.
-          deploy_package bellringer
-          deploy_package lastorders_v2
-          deploy_package questtimer_v2
+          deploy_package bellringer_v2
+          deploy_package lastorders_v3
+          deploy_package questtimer_v3
 
-          printf '\nSet this Actions repository variable exactly:\nBELLRINGER_PATH=gno.land/r/%s/bellringer\n' "$ADDRESS"
+          printf '\nSet this Actions repository variable exactly:\nBELLRINGER_PATH=gno.land/r/%s/bellringer_v2\n' "$ADDRESS"

@@ -21,9 +21,9 @@ jobs:
       GNOLAND_RPC: https://rpc.onyx.testnets.gno.land:443
       GNOKEY: /home/runner/.gno/bin/gnokey
       DEMO_ADDRESS: g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e
-      BELLRINGER_PATH: gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer
-      LASTORDERS_PATH: gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v2
-      QUESTTIMER_PATH: gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v2
+      BELLRINGER_PATH: gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v2
+      LASTORDERS_PATH: gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v3
+      QUESTTIMER_PATH: gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v3
       DEMO_KEY_NAME: bellringer-demo
     steps:
       - uses: actions/checkout@v4
@@ -408,9 +408,9 @@ jobs:
 
           {
             echo "### gnoweb links"
-            echo "- Bell Tower: https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/bellringer"
-            echo "- Last Orders Raffle: https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/lastorders_v2"
-            echo "- Quest Timer: https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/questtimer_v2"
+            echo "- Bell Tower: https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/bellringer_v2"
+            echo "- Last Orders Raffle: https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/lastorders_v3"
+            echo "- Quest Timer: https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/questtimer_v3"
             echo "- Raffle bell ID: $RAFFLE_BELL_ID"
             echo "- Quest bell ID: $QUEST_BELL_ID"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -494,9 +494,9 @@ jobs:
             echo "- Quest: Expired"
             echo ""
             echo "### gnoweb links"
-            echo "- [Bell Tower](https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/bellringer)"
-            echo "- [Last Orders Raffle](https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/lastorders_v2)"
-            echo "- [Quest Timer](https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/questtimer_v2)"
+            echo "- [Bell Tower](https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/bellringer_v2)"
+            echo "- [Last Orders Raffle](https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/lastorders_v3)"
+            echo "- [Quest Timer](https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/questtimer_v3)"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Remove temporary keybase

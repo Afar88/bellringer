@@ -1,4 +1,4 @@
-package bellringer
+package bellringer_v2
 
 import (
 	"chain"
@@ -40,7 +40,7 @@ var reservedTips int64
 var accountedBalance int64
 
 func RealmAddress() address {
-	return chain.PackageAddress("gno.land/r/demo/bellringer")
+	return chain.PackageAddress("gno.land/r/demo/bellringer_v2")
 }
 
 // Schedule accepts a direct user call with its tip attached as GNOT.
