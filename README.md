@@ -24,7 +24,7 @@ The hero demo is **The Last Orders Tavern**: the Bell Tower rings "last orders" 
 
 **Option B: one click, no wallet.** Open **Actions → Demo → Run workflow**. In about 5 minutes it opens the tavern with two prepaid rounds, buys tickets, posts a quest whose bell carries an argument, runs the keeper twice, and checks on chain that the repeating bell rang twice, then finished and closed the bar, and that the quest bell rang `Expire("<questID>")`. Every transaction hash is printed in the run summary.
 
-🎬 **Demo video:** _link coming soon_ <!-- DEMO_VIDEO_LINK: replace this line with the recorded demo video URL -->
+🎬 **Demo video (1:36):** https://youtu.be/npQvLYLsKVA
 
 ## How it works
 
