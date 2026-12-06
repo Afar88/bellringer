@@ -264,25 +264,59 @@ func TestSuggestedGasWantedParsesSuccessfulSimulation(t *testing.T) {
 	if gas := gasWithMargin(got); gas <= 11295926 {
 		t.Fatalf("margin gas %d must cover the 11295926 a tavern's final ring used on Onyx", gas)
 	}
-	if fallbackGasWanted != maxGasWanted || maxGasWanted < 50000000 {
-		t.Fatal("fallback must be the full ceiling, at least 50M")
+	if fallbackGasWanted < 50000000 {
+		t.Fatal("fallback must be at least 50M")
 	}
 }
 
-func TestConfigureGasCeiling(t *testing.T) {
-	defer func() {
-		maxGasWanted, simulationGasWanted, fallbackGasWanted = defaultMaxGasWanted, defaultMaxGasWanted, defaultMaxGasWanted
-	}()
-	if err := configureGasCeiling(""); err != nil || maxGasWanted != defaultMaxGasWanted {
-		t.Fatalf("empty value must keep the %d default, got %d (%v)", defaultMaxGasWanted, maxGasWanted, err)
+func TestConfigureGasCeilingUsesChainLimit(t *testing.T) {
+	defer func() { maxGasWanted = fallbackChainMaxGas }()
+	if err := configureGasCeiling("", 3000000000); err != nil || maxGasWanted != 3000000000 {
+		t.Fatalf("ceiling must follow the chain limit, got %d (%v)", maxGasWanted, err)
 	}
-	if err := configureGasCeiling("60000000"); err != nil || maxGasWanted != 60000000 || simulationGasWanted != 60000000 || fallbackGasWanted != 60000000 {
-		t.Fatalf("override not applied: %d/%d/%d (%v)", maxGasWanted, simulationGasWanted, fallbackGasWanted, err)
+	if err := configureGasCeiling("", 0); err != nil || maxGasWanted != fallbackChainMaxGas {
+		t.Fatalf("unknown chain limit must use the fallback, got %d (%v)", maxGasWanted, err)
 	}
-	for _, bad := range []string{"abc", "999", "200000000", "-5"} {
-		if err := configureGasCeiling(bad); err == nil {
+	if err := configureGasCeiling("60000000", 3000000000); err != nil || maxGasWanted != 60000000 {
+		t.Fatalf("KEEPER_MAX_GAS override not applied: %d (%v)", maxGasWanted, err)
+	}
+	for _, bad := range []string{"abc", "999", "4000000000", "-5"} {
+		if err := configureGasCeiling(bad, 3000000000); err == nil {
 			t.Fatalf("KEEPER_MAX_GAS=%q must be rejected", bad)
 		}
+	}
+}
+
+func TestSimulationStepsEscalateToCeiling(t *testing.T) {
+	got := simulationSteps(3000000000)
+	want := []uint64{50000000, 200000000, 800000000, 3000000000}
+	if len(got) != len(want) {
+		t.Fatalf("steps = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("steps = %v, want %v", got, want)
+		}
+	}
+	if got := simulationSteps(20000000); len(got) != 1 || got[0] != 20000000 {
+		t.Fatalf("a ceiling under 50M must simulate once at the ceiling, got %v", got)
+	}
+}
+
+func TestParseChainMaxGasFromOnyx(t *testing.T) {
+	body := []byte(`{"jsonrpc":"2.0","id":"","result":{"block_height":"1669068","consensus_params":{"Block":{"MaxTxBytes":"1000000","MaxDataBytes":"2000000","MaxBlockBytes":"0","MaxGas":"3000000000","TimeIotaMS":"100"}}}}`)
+	if got, err := parseChainMaxGas(body); err != nil || got != 3000000000 {
+		t.Fatalf("parseChainMaxGas = %d, %v", got, err)
+	}
+	if _, err := parseChainMaxGas([]byte(`{"result":{}}`)); err == nil {
+		t.Fatal("missing MaxGas must be an error")
+	}
+}
+
+func TestTavernCloseFitsAfterAutomaticGas(t *testing.T) {
+	// 2026-12-06: bell 9's Close() used 20,780,340 gas (suggested 21,819,357).
+	if got := gasWithMargin(21819357); got != 28365165 || got > maxGasWanted {
+		t.Fatalf("gasWithMargin(21819357) = %d, want 28365165 under the chain limit", got)
 	}
 }
 
