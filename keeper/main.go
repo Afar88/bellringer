@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -88,13 +89,103 @@ func suggestedGasWanted(output string) (uint64, bool) {
 	return value, true
 }
 
+// Gas is automatic. Each ring is simulated first; if the simulation runs out
+// of gas, it is retried with 4x more until gnokey gives a recommendation, and
+// the ring is sent with that recommendation plus 30%. The only limit is the
+// chain's own per-block gas limit (Onyx: 3,000,000,000), read from the RPC's
+// consensus_params at startup. Before 2026-12-06 the keeper had a fixed 20M
+// cap, and a repeating tavern bell that grew to 20.78M failed every run.
 const (
-	// Used only when a simulation gives no recommendation: the full ceiling,
-	// so a heavier action (such as a tavern's final ring) cannot run out.
-	fallbackGasWanted   uint64 = 20000000
-	simulationGasWanted uint64 = 20000000
-	maxGasWanted        uint64 = 20000000
+	// firstSimulationGas is the first simulation's limit; most rings use far less.
+	firstSimulationGas uint64 = 50000000
+	// fallbackChainMaxGas is used if the RPC can't report the chain's limit.
+	fallbackChainMaxGas uint64 = 3000000000
 )
+
+var (
+	// maxGasWanted is the chain's block gas limit (or KEEPER_MAX_GAS if set lower).
+	maxGasWanted = fallbackChainMaxGas
+	// Used only when no simulation gives a recommendation.
+	fallbackGasWanted = firstSimulationGas
+)
+
+// configureGasCeiling sets the ceiling to the chain's block gas limit, or to
+// KEEPER_MAX_GAS when the operator wants a lower spending limit.
+func configureGasCeiling(value string, chainMax uint64) error {
+	if chainMax == 0 {
+		chainMax = fallbackChainMaxGas
+	}
+	maxGasWanted = chainMax
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return nil
+	}
+	ceiling, err := strconv.ParseUint(value, 10, 64)
+	if err != nil || ceiling < 1000000 || ceiling > chainMax {
+		return fmt.Errorf("KEEPER_MAX_GAS must be a whole number between 1000000 and %d, got %q", chainMax, value)
+	}
+	maxGasWanted = ceiling
+	return nil
+}
+
+// simulationSteps returns the escalating gas limits to simulate with:
+// 50M, then 4x each time, ending exactly at the ceiling.
+func simulationSteps(ceiling uint64) []uint64 {
+	var steps []uint64
+	for gas := firstSimulationGas; ; gas *= 4 {
+		if gas >= ceiling {
+			return append(steps, ceiling)
+		}
+		steps = append(steps, gas)
+	}
+}
+
+// chainMaxGas reads the block gas limit from the RPC's consensus_params.
+func chainMaxGas(ctx context.Context, rpc string) (uint64, error) {
+	reqCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, strings.TrimRight(rpc, "/")+"/consensus_params", nil)
+	if err != nil {
+		return 0, err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return 0, err
+	}
+	return parseChainMaxGas(body)
+}
+
+func parseChainMaxGas(body []byte) (uint64, error) {
+	var payload struct {
+		Result struct {
+			ConsensusParams struct {
+				Block struct {
+					MaxGas string `json:"MaxGas"`
+				} `json:"Block"`
+			} `json:"consensus_params"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return 0, err
+	}
+	value, err := strconv.ParseUint(strings.TrimSpace(payload.Result.ConsensusParams.Block.MaxGas), 10, 64)
+	if err != nil || value == 0 {
+		return 0, fmt.Errorf("consensus_params has no usable MaxGas")
+	}
+	return value, nil
+}
+
+// exceedsGasCeiling reports whether gnokey refused a bell only because it
+// needs more gas than the keeper's ceiling allows. Such a bell is reported as
+// a warning and skipped, so one oversized bell can't fail every keeper run.
+func exceedsGasCeiling(output string, gasWanted uint64) bool {
+	return gasWanted >= maxGasWanted && strings.Contains(output, "out of gas")
+}
 
 // gasWithMargin rounds up 30% above the simulation recommendation and enforces
 // the Onyx transaction gas safety ceiling.
@@ -113,27 +204,39 @@ func gasFeeForWanted(gasWanted uint64) uint64 {
 	return (minimumFee*110 + 99) / 100
 }
 
-// simulateGasWanted runs a no-broadcast simulation with enough fee for its gas
-// limit. It parses both stdout and stderr, even when gnokey exits non-zero after
-// reporting a usable recommendation.
+// simulateGasWanted runs no-broadcast simulations, raising the limit 4x each
+// time one runs out of gas, until gnokey reports a recommendation. It parses
+// both stdout and stderr, even when gnokey exits non-zero after reporting one.
 func simulateGasWanted(ctx context.Context, binary string, baseArgs []string, chainID, rpc, keyName, keyHome string) uint64 {
-	simulationArgs := append(append([]string{}, baseArgs...),
-		"-gas-fee", fmt.Sprintf("%dugnot", gasFeeForWanted(simulationGasWanted)),
-		"-gas-wanted", fmt.Sprintf("%d", simulationGasWanted),
-		"-chainid", chainID, "-remote", rpc, "-simulate", "only",
-		"-insecure-password-stdin", keyName, "--home", keyHome)
-	out, err := commandCombined(ctx, binary, strings.NewReader("\n"), simulationArgs...)
-	if err != nil {
-		log.Printf("gas simulation command failed; checking output for a recommendation: %s", strings.TrimSpace(out))
+	for _, limit := range simulationSteps(maxGasWanted) {
+		simulationArgs := append(append([]string{}, baseArgs...),
+			"-gas-fee", fmt.Sprintf("%dugnot", gasFeeForWanted(limit)),
+			"-gas-wanted", fmt.Sprintf("%d", limit),
+			"-chainid", chainID, "-remote", rpc, "-simulate", "only",
+			"-insecure-password-stdin", keyName, "--home", keyHome)
+		out, err := commandCombined(ctx, binary, strings.NewReader("\n"), simulationArgs...)
+		suggested, ok := suggestedGasWanted(out)
+		if ok && suggested <= limit {
+			gas := gasWithMargin(suggested)
+			log.Printf("simulated at %d: suggested gas-wanted=%d; submitting with 30%% margin=%d (chain limit=%d)", limit, suggested, gas, maxGasWanted)
+			return gas
+		}
+		if ok && strings.Contains(out, "out of gas") {
+			log.Printf("simulation at %d gas ran out (needs about %d); trying a higher limit", limit, suggested)
+			continue
+		}
+		if err != nil {
+			log.Printf("gas simulation command failed; checking output for a recommendation: %s", strings.TrimSpace(out))
+		}
+		if ok {
+			gas := gasWithMargin(suggested)
+			log.Printf("simulated suggested gas-wanted=%d; submitting with 30%% margin=%d", suggested, gas)
+			return gas
+		}
+		break
 	}
-	suggested, ok := suggestedGasWanted(out)
-	if !ok {
-		log.Printf("could not parse gas recommendation; using fallback gas-wanted=%d", fallbackGasWanted)
-		return fallbackGasWanted
-	}
-	gas := gasWithMargin(suggested)
-	log.Printf("simulated suggested gas-wanted=%d; submitting with 30%% margin=%d (ceiling=%d)", suggested, gas, maxGasWanted)
-	return gas
+	log.Printf("could not get a gas recommendation; using fallback gas-wanted=%d", fallbackGasWanted)
+	return fallbackGasWanted
 }
 
 func main() {
@@ -159,6 +262,13 @@ func run(parent context.Context) error {
 	rpc := envOr("GNOLAND_RPC", defaultRPC)
 	chainID := envOr("GNOLAND_CHAIN_ID", defaultChainID)
 	binary := envOr("GNOKEY", "gnokey")
+	limit, err := chainMaxGas(parent, rpc)
+	if err != nil {
+		log.Printf("could not read the chain's gas limit (%v); using %d", err, fallbackChainMaxGas)
+	}
+	if err := configureGasCeiling(os.Getenv("KEEPER_MAX_GAS"), limit); err != nil {
+		return err
+	}
 	keyHome, err := os.MkdirTemp("", "bellringer-keybase-*")
 	if err != nil {
 		return err
@@ -264,6 +374,13 @@ func pollDueBells(ctx context.Context, binary, chainID, rpc, bellPath, keyHome s
 			"bellringer-keeper",
 			"--home", keyHome)
 		out, err := command(ctx, binary, strings.NewReader("\n"), txArgs...)
+		if err != nil && exceedsGasCeiling(out, gasWanted) {
+			// Not a keeper fault: this bell needs more gas than the ceiling.
+			// Warn (shown as a yellow annotation on GitHub) and keep going.
+			fmt.Printf("::warning::Bell %s needs more than %d gas to ring (the chain's limit, or KEEPER_MAX_GAS), so it was skipped.\n", call.ID, maxGasWanted)
+			log.Printf("bell %s skipped: needs more than the %d gas ceiling", call.ID, maxGasWanted)
+			continue
+		}
 		if err != nil {
 			failures = append(failures, fmt.Errorf("bell %s: %w: %s", call.ID, err, strings.TrimSpace(out)))
 			continue
