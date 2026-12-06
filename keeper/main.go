@@ -88,13 +88,42 @@ func suggestedGasWanted(output string) (uint64, bool) {
 	return value, true
 }
 
-const (
+// defaultMaxGasWanted is the keeper's per-transaction gas ceiling. Onyx accepts
+// at least 50M per transaction (the bellringer_v3 deploy used ~38.9M of a 50M
+// cap). It was 20M until 2026-12-06, when a repeating tavern bell's Close()
+// grew to 20.78M and every keeper run failed in simulation.
+const defaultMaxGasWanted uint64 = 50000000
+
+var (
+	// maxGasWanted can be lowered or raised with KEEPER_MAX_GAS (1M to 100M).
+	maxGasWanted = defaultMaxGasWanted
+	// Simulate at the ceiling so the recommendation itself never runs out.
+	simulationGasWanted = defaultMaxGasWanted
 	// Used only when a simulation gives no recommendation: the full ceiling,
 	// so a heavier action (such as a tavern's final ring) cannot run out.
-	fallbackGasWanted   uint64 = 20000000
-	simulationGasWanted uint64 = 20000000
-	maxGasWanted        uint64 = 20000000
+	fallbackGasWanted = defaultMaxGasWanted
 )
+
+// configureGasCeiling applies KEEPER_MAX_GAS when set.
+func configureGasCeiling(value string) error {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return nil
+	}
+	ceiling, err := strconv.ParseUint(value, 10, 64)
+	if err != nil || ceiling < 1000000 || ceiling > 100000000 {
+		return fmt.Errorf("KEEPER_MAX_GAS must be a whole number between 1000000 and 100000000, got %q", value)
+	}
+	maxGasWanted, simulationGasWanted, fallbackGasWanted = ceiling, ceiling, ceiling
+	return nil
+}
+
+// exceedsGasCeiling reports whether gnokey refused a bell only because it
+// needs more gas than the keeper's ceiling allows. Such a bell is reported as
+// a warning and skipped, so one oversized bell can't fail every keeper run.
+func exceedsGasCeiling(output string, gasWanted uint64) bool {
+	return gasWanted >= maxGasWanted && strings.Contains(output, "out of gas")
+}
 
 // gasWithMargin rounds up 30% above the simulation recommendation and enforces
 // the Onyx transaction gas safety ceiling.
@@ -147,6 +176,9 @@ func main() {
 // run recovers the key once, then either performs one poll (GitHub Actions) or
 // stays alive and polls continuously (an always-on worker).
 func run(parent context.Context) error {
+	if err := configureGasCeiling(os.Getenv("KEEPER_MAX_GAS")); err != nil {
+		return err
+	}
 	mnemonic := normalizeMnemonic(os.Getenv("KEEPER_MNEMONIC"))
 	if mnemonic == "" {
 		return errors.New("KEEPER_MNEMONIC is required")
@@ -264,6 +296,13 @@ func pollDueBells(ctx context.Context, binary, chainID, rpc, bellPath, keyHome s
 			"bellringer-keeper",
 			"--home", keyHome)
 		out, err := command(ctx, binary, strings.NewReader("\n"), txArgs...)
+		if err != nil && exceedsGasCeiling(out, gasWanted) {
+			// Not a keeper fault: this bell needs more gas than the ceiling.
+			// Warn (shown as a yellow annotation on GitHub) and keep going.
+			fmt.Printf("::warning::Bell %s needs more than %d gas to ring, so it was skipped. Raise KEEPER_MAX_GAS or cancel the bell.\n", call.ID, maxGasWanted)
+			log.Printf("bell %s skipped: needs more than the %d gas ceiling", call.ID, maxGasWanted)
+			continue
+		}
 		if err != nil {
 			failures = append(failures, fmt.Errorf("bell %s: %w: %s", call.ID, err, strings.TrimSpace(out)))
 			continue

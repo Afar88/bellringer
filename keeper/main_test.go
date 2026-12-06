@@ -151,12 +151,17 @@ func TestGasFeeForWantedAddsTenPercentMargin(t *testing.T) {
 	}
 }
 
-func TestGasWithMarginCapsAtTwentyMillion(t *testing.T) {
+func TestGasWithMarginCapsAtCeiling(t *testing.T) {
 	if got := gasWithMargin(7611257); got != 9894635 {
 		t.Fatalf("gasWithMargin(7611257) = %d, want 9894635", got)
 	}
-	if got := gasWithMargin(20000000); got != maxGasWanted {
-		t.Fatalf("gasWithMargin(20000000) = %d, want %d", got, maxGasWanted)
+	if got := gasWithMargin(maxGasWanted); got != maxGasWanted {
+		t.Fatalf("gasWithMargin(%d) = %d, want %d", maxGasWanted, got, maxGasWanted)
+	}
+	// The 2026-12-06 tavern Close() (20,780,340 used, 21,819,357 suggested)
+	// must now fit under the ceiling with its 30% margin.
+	if got := gasWithMargin(21819357); got != 28365165 || got > maxGasWanted {
+		t.Fatalf("gasWithMargin(21819357) = %d, want 28365165 under the ceiling", got)
 	}
 }
 
@@ -259,7 +264,37 @@ func TestSuggestedGasWantedParsesSuccessfulSimulation(t *testing.T) {
 	if gas := gasWithMargin(got); gas <= 11295926 {
 		t.Fatalf("margin gas %d must cover the 11295926 a tavern's final ring used on Onyx", gas)
 	}
-	if fallbackGasWanted < 20000000 {
-		t.Fatal("fallback must be the full 20M ceiling")
+	if fallbackGasWanted != maxGasWanted || maxGasWanted < 50000000 {
+		t.Fatal("fallback must be the full ceiling, at least 50M")
+	}
+}
+
+func TestConfigureGasCeiling(t *testing.T) {
+	defer func() {
+		maxGasWanted, simulationGasWanted, fallbackGasWanted = defaultMaxGasWanted, defaultMaxGasWanted, defaultMaxGasWanted
+	}()
+	if err := configureGasCeiling(""); err != nil || maxGasWanted != defaultMaxGasWanted {
+		t.Fatalf("empty value must keep the %d default, got %d (%v)", defaultMaxGasWanted, maxGasWanted, err)
+	}
+	if err := configureGasCeiling("60000000"); err != nil || maxGasWanted != 60000000 || simulationGasWanted != 60000000 || fallbackGasWanted != 60000000 {
+		t.Fatalf("override not applied: %d/%d/%d (%v)", maxGasWanted, simulationGasWanted, fallbackGasWanted, err)
+	}
+	for _, bad := range []string{"abc", "999", "200000000", "-5"} {
+		if err := configureGasCeiling(bad); err == nil {
+			t.Fatalf("KEEPER_MAX_GAS=%q must be rejected", bad)
+		}
+	}
+}
+
+func TestExceedsGasCeilingOnlyForOutOfGasAtCeiling(t *testing.T) {
+	out := "Data: out of gas error\ndeliver transaction failed: log:gas used (60780340) exceeds tx's gas wanted (50000000)"
+	if !exceedsGasCeiling(out, maxGasWanted) {
+		t.Fatal("out of gas at the ceiling must be skipped with a warning")
+	}
+	if exceedsGasCeiling(out, 10000000) {
+		t.Fatal("out of gas below the ceiling is a real failure")
+	}
+	if exceedsGasCeiling("insufficient funds", maxGasWanted) {
+		t.Fatal("other errors at the ceiling are real failures")
 	}
 }

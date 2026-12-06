@@ -98,6 +98,7 @@ KEEPER_MODE=once go run .                               # a single poll
 Or with Docker: `docker build -t bellringer-keeper . && docker run -e KEEPER_MNEMONIC=... bellringer-keeper`.
 
 - The keeper needs `gnokey` v1.8.0 on its PATH (the Docker image includes it) and a little Onyx GNOT for gas.
+- Gas: the keeper simulates each ring and sends it with a 30% margin, capped at 50M gas per transaction (set `KEEPER_MAX_GAS` to change it, 1M to 100M). A bell that needs more than the cap is skipped with a yellow warning instead of failing the whole run, so one oversized bell can't block the others. (Fixed 2026-12-06: the cap was 20M, and the tavern's repeating bell grew to 20.78M.)
 - Each queue row is `id|target|Action` or `id|target|Action|arg`. Every field is checked against a strict pattern before use, commands run as argument arrays (never a shell), and the argument can never be read as a flag.
 - The keeper accepts only the current Bell Tower path (`bellringer_v3`).
 - The mnemonic is read from the environment and fed to `gnokey` on stdin. It is never logged or passed as an argument.
