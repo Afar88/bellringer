@@ -142,7 +142,7 @@ func simulationSteps(ceiling uint64) []uint64 {
 
 // chainMaxGas reads the block gas limit from the RPC's consensus_params.
 func chainMaxGas(ctx context.Context, rpc string) (uint64, error) {
-	reqCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	reqCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, strings.TrimRight(rpc, "/")+"/consensus_params", nil)
 	if err != nil {
@@ -207,19 +207,31 @@ func gasFeeForWanted(gasWanted uint64) uint64 {
 // simulateGasWanted runs no-broadcast simulations, raising the limit 4x each
 // time one runs out of gas, until gnokey reports a recommendation. It parses
 // both stdout and stderr, even when gnokey exits non-zero after reporting one.
-func simulateGasWanted(ctx context.Context, binary string, baseArgs []string, chainID, rpc, keyName, keyHome string) uint64 {
+// A simulation that can't reach the RPC is retried; if the RPC stays
+// unreachable it returns an *rpcUnavailableError instead of guessing gas.
+func simulateGasWanted(ctx context.Context, binary string, baseArgs []string, chainID, rpc, keyName, keyHome string) (uint64, error) {
 	for _, limit := range simulationSteps(maxGasWanted) {
 		simulationArgs := append(append([]string{}, baseArgs...),
 			"-gas-fee", fmt.Sprintf("%dugnot", gasFeeForWanted(limit)),
 			"-gas-wanted", fmt.Sprintf("%d", limit),
 			"-chainid", chainID, "-remote", rpc, "-simulate", "only",
 			"-insecure-password-stdin", keyName, "--home", keyHome)
-		out, err := commandCombined(ctx, binary, strings.NewReader("\n"), simulationArgs...)
+		out, err := withRPCRetry(ctx, "simulate ring", simulatePolicy, nil, func(attemptCtx context.Context) (string, error) {
+			out, err := commandCombined(attemptCtx, binary, strings.NewReader("\n"), simulationArgs...)
+			if _, ok := suggestedGasWanted(out); ok {
+				// gnokey reported a recommendation, so the RPC answered.
+				return out, nil
+			}
+			return out, err
+		})
+		if isRPCUnavailable(err) || (err != nil && ctx.Err() != nil) {
+			return 0, err
+		}
 		suggested, ok := suggestedGasWanted(out)
 		if ok && suggested <= limit {
 			gas := gasWithMargin(suggested)
 			log.Printf("simulated at %d: suggested gas-wanted=%d; submitting with 30%% margin=%d (chain limit=%d)", limit, suggested, gas, maxGasWanted)
-			return gas
+			return gas, nil
 		}
 		if ok && strings.Contains(out, "out of gas") {
 			log.Printf("simulation at %d gas ran out (needs about %d); trying a higher limit", limit, suggested)
@@ -231,12 +243,12 @@ func simulateGasWanted(ctx context.Context, binary string, baseArgs []string, ch
 		if ok {
 			gas := gasWithMargin(suggested)
 			log.Printf("simulated suggested gas-wanted=%d; submitting with 30%% margin=%d", suggested, gas)
-			return gas
+			return gas, nil
 		}
 		break
 	}
 	log.Printf("could not get a gas recommendation; using fallback gas-wanted=%d", fallbackGasWanted)
-	return fallbackGasWanted
+	return fallbackGasWanted, nil
 }
 
 func main() {
@@ -291,7 +303,8 @@ func run(parent context.Context) error {
 	if mode == "once" {
 		pollCtx, pollCancel := context.WithTimeout(ctx, 4*time.Minute)
 		defer pollCancel()
-		return pollDueBells(pollCtx, binary, chainID, rpc, bellPath, keyHome)
+		err := pollDueBells(pollCtx, binary, chainID, rpc, bellPath, keyHome)
+		return finishOnce(err, keeperStrict(os.Getenv("KEEPER_STRICT")), func(line string) { fmt.Println(line) })
 	}
 	if mode != "daemon" {
 		return fmt.Errorf("invalid KEEPER_MODE %q: expected daemon or once", mode)
@@ -342,8 +355,13 @@ func run(parent context.Context) error {
 // could race account sequence numbers and replace or invalidate transactions.
 func pollDueBells(ctx context.Context, binary, chainID, rpc, bellPath, keyHome string) error {
 	expr := fmt.Sprintf("%s.DueBellQueue(%d)", bellPath, defaultLimit)
-	queryOut, err := command(ctx, binary, nil,
-		"query", "vm/qeval_json", "--data", expr, "-remote", rpc)
+	queryOut, err := withRPCRetry(ctx, "query due bells", queryPolicy, nil, func(attemptCtx context.Context) (string, error) {
+		return command(attemptCtx, binary, nil,
+			"query", "vm/qeval_json", "--data", expr, "-remote", rpc)
+	})
+	if isRPCUnavailable(err) {
+		return err
+	}
 	if err != nil {
 		return fmt.Errorf("query due bells: %w: %s", err, strings.TrimSpace(queryOut))
 	}
@@ -356,6 +374,7 @@ func pollDueBells(ctx context.Context, binary, chainID, rpc, bellPath, keyHome s
 	}
 
 	var failures []error
+	var outage error
 	for _, call := range calls {
 		if call.Arg != "" {
 			log.Printf("ringing bell %s by calling %s.%s(%q)", call.ID, call.Target, call.Action, call.Arg)
@@ -363,7 +382,16 @@ func pollDueBells(ctx context.Context, binary, chainID, rpc, bellPath, keyHome s
 			log.Printf("ringing bell %s by calling %s.%s()", call.ID, call.Target, call.Action)
 		}
 		baseArgs := call.callArgs()
-		gasWanted := simulateGasWanted(ctx, binary, baseArgs, chainID, rpc, "bellringer-keeper", keyHome)
+		gasWanted, err := simulateGasWanted(ctx, binary, baseArgs, chainID, rpc, "bellringer-keeper", keyHome)
+		if isRPCUnavailable(err) {
+			// The chain is unreachable; the remaining bells would fail too.
+			outage = fmt.Errorf("bell %s: %w", call.ID, err)
+			break
+		}
+		if err != nil {
+			failures = append(failures, fmt.Errorf("bell %s: %w", call.ID, err))
+			break
+		}
 		txArgs := append(append([]string{}, baseArgs...),
 			"-gas-fee", fmt.Sprintf("%dugnot", gasFeeForWanted(gasWanted)),
 			"-gas-wanted", fmt.Sprintf("%d", gasWanted),
@@ -373,7 +401,16 @@ func pollDueBells(ctx context.Context, binary, chainID, rpc, bellPath, keyHome s
 			"-insecure-password-stdin",
 			"bellringer-keeper",
 			"--home", keyHome)
-		out, err := command(ctx, binary, strings.NewReader("\n"), txArgs...)
+		out, err := withRPCRetry(ctx, "broadcast ring", broadcastPolicy, isUndeliveredRPCError, func(attemptCtx context.Context) (string, error) {
+			return command(attemptCtx, binary, strings.NewReader("\n"), txArgs...)
+		})
+		if isRPCUnavailable(err) {
+			// A timeout or 504 here may hide a ring that landed, so it is not
+			// resent; the next poll re-reads the queue and only rings bells
+			// that are still due.
+			outage = fmt.Errorf("bell %s: %w", call.ID, err)
+			break
+		}
 		if err != nil && exceedsGasCeiling(out, gasWanted) {
 			// Not a keeper fault: this bell needs more gas than the ceiling.
 			// Warn (shown as a yellow annotation on GitHub) and keep going.
@@ -392,7 +429,14 @@ func pollDueBells(ctx context.Context, binary, chainID, rpc, bellPath, keyHome s
 		}
 		log.Printf("bell %s TX HASH: %s", call.ID, txHash)
 	}
-	return errors.Join(failures...)
+	if len(failures) > 0 {
+		// Real failures always fail the run, even if the RPC also went down.
+		if outage != nil {
+			log.Printf("also: %v", outage)
+		}
+		return errors.Join(failures...)
+	}
+	return outage
 }
 
 func extractTxHash(output string) string {

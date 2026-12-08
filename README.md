@@ -93,12 +93,14 @@ export BELLRINGER_PATH='gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bell
 export GNOLAND_RPC='https://rpc.onyx.testnets.gno.land:443' GNOLAND_CHAIN_ID='onyx-1'
 cd keeper && go run .                                   # always-on, polls every 2s
 KEEPER_MODE=once go run .                               # a single poll
+KEEPER_MODE=once KEEPER_STRICT=1 go run .               # a single poll that fails if the RPC is down
 ~~~
 
 Or with Docker: `docker build -t bellringer-keeper . && docker run -e KEEPER_MNEMONIC=... bellringer-keeper`.
 
 - The keeper needs `gnokey` v1.8.0 on its PATH (the Docker image includes it) and a little Onyx GNOT for gas.
 - Gas is automatic: the keeper simulates each ring first. If the simulation runs out of gas it retries with 4x more until it gets a recommendation, then sends the ring with that amount plus 30%. The only limit is the chain's own block gas limit (3 billion on Onyx), read from the RPC at startup. Set `KEEPER_MAX_GAS` only if you want a lower spending limit; a bell over the limit is skipped with a yellow warning instead of failing the run. Keep a little GNOT in the keeper wallet, since heavier rings cost more. (Fixed 2026-12-06: the keeper had a fixed 20M cap, and the tavern's repeating bell grew to 20.78M.)
+- **RPC outages are not failures.** Every call to the Onyx RPC (reading the queue, simulating, broadcasting) is retried on timeouts, connection errors and HTTP 502/503/504, up to 3 tries with 2s and 5s pauses, so a bad minute costs under a minute. If the chain is still unreachable, a once-mode run prints the yellow warning `Onyx RPC unreachable, skipping this tick` and exits 0, because the next minute's run polls again. Set `KEEPER_STRICT=1` to fail the run on an outage instead (the Demo workflow does). A broadcast that timed out or got a 504 is never resent, since it may have landed; the next poll re-reads the queue and only rings bells that are still due. Real errors (a bad mnemonic, a realm panic, a transaction rejected for a logic reason) are not retried and still fail the run. (Added 2026-12-08, after the Onyx RPC timed out and returned 504s for about 13 minutes and failed ten keeper runs in a row.)
 - Each queue row is `id|target|Action` or `id|target|Action|arg`. Every field is checked against a strict pattern before use, commands run as argument arrays (never a shell), and the argument can never be read as a flag.
 - The keeper accepts only the current Bell Tower path (`bellringer_v3`).
 - The mnemonic is read from the environment and fed to `gnokey` on stdin. It is never logged or passed as an argument.
@@ -166,7 +168,7 @@ done
 (cd keeper && go test ./...)
 ~~~
 
-CI runs **25 Gno tests** (bellhelper 5, Bell Tower 13, Tavern 4, Quest Timer 2, hello_bell 1) and **22 Go keeper tests**, plus `gno fmt`/`gno lint`, a Bash syntax check of the Demo workflow and a Docker build of the keeper. The Gno test VM is in-memory and mocked; the Demo workflow is the signed, on-chain walkthrough.
+CI runs **25 Gno tests** (bellhelper 5, Bell Tower 13, Tavern 4, Quest Timer 2, hello_bell 1) and **39 Go keeper tests** (including the RPC-outage retry and skip path), plus `gno fmt`/`gno lint`, a Bash syntax check of the Demo workflow and a Docker build of the keeper. The Gno test VM is in-memory and mocked; the Demo workflow is the signed, on-chain walkthrough.
 
 ## Repository layout
 
