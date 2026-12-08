@@ -138,7 +138,9 @@ run_keeper_once() {
   echo "### $1" >> "$GITHUB_STEP_SUMMARY"
   local log_file
   log_file="$(mktemp)"
-  if ! (cd keeper && KEEPER_MODE=once go run .) > "$log_file" 2>&1; then
+  # KEEPER_STRICT=1: the demo checks rings on chain, so an RPC outage must fail
+  # loudly here instead of being skipped like a scheduled tick.
+  if ! (cd keeper && KEEPER_MODE=once KEEPER_STRICT=1 go run .) > "$log_file" 2>&1; then
     cat "$log_file"
     echo "::error::Keeper run failed."
     exit 1
