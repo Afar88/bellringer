@@ -1,4 +1,4 @@
-package lastorders_v4
+package lastorders_v5
 
 import (
 	"strconv"
@@ -6,10 +6,10 @@ import (
 	"time"
 
 	"gno.land/p/demo/bellhelper"
-	bellringer "gno.land/r/demo/bellringer_v3"
+	bellringer "gno.land/r/demo/bellringer_v4"
 )
 
-const selfPath = "gno.land/r/demo/lastorders_v4"
+const selfPath = "gno.land/r/demo/lastorders_v5"
 
 // Render is the tavern's front door.
 func Render(path string) string {
@@ -25,20 +25,17 @@ func Render(path string) string {
 	}
 
 	out += "## 📜 Past rounds\n\n"
-	if len(past) == 0 {
+	if pastCount == 0 {
 		out += "_No rounds played yet._\n\n"
 	} else {
 		out += "| Round | Closed | Tickets | Pot | Winner |\n|---:|---|---:|---:|---|\n"
-		shown := 0
-		for i := len(past) - 1; i >= 0 && shown < 10; i-- {
-			r := past[i]
+		for _, r := range PastRounds(10) {
 			winner := "no tickets, nothing paid"
 			if r.Winner != "" {
 				winner = "`" + bellhelper.ShortAddress(r.Winner) + "`"
 			}
 			out += "| " + strconv.Itoa(r.Number) + " | " + bellhelper.HumanDuration(now.Sub(r.ClosesAt)) + " ago | " +
 				strconv.Itoa(len(r.Tickets)) + " | " + bellhelper.GNOT(r.Pot) + " | " + winner + " |\n"
-			shown++
 		}
 		out += "\n"
 	}

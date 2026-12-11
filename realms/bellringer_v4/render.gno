@@ -1,6 +1,7 @@
-package bellringer_v3
+package bellringer_v4
 
 import (
+	"chain/runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -61,18 +62,17 @@ func renderTower(now time.Time) string {
 		out += "\n"
 	}
 
+	out += renderStats()
+
 	out += "## 📜 Recently rung, cancelled or expired\n\n"
-	if len(history) == 0 {
+	if historyCount == 0 {
 		out += "_No bells have been settled yet._\n\n"
 	} else {
 		out += "| When | Bell | Outcome | Who | Amount |\n|---|---|---|---|---:|\n"
-		shown := 0
-		for i := len(history) - 1; i >= 0 && shown < recentLimit; i-- {
-			e := history[i]
+		for _, e := range recentEvents(recentLimit) {
 			out += "| " + bellhelper.HumanDuration(now.Sub(e.At)) + " ago | " +
 				bellhelper.MarkdownLink("#"+e.BellID+" "+e.Label, towerLink("bell/"+e.BellID)) + " | " + outcome(e.Kind) +
 				" | " + whoCell(e.Who) + " | " + amountCell(e.Tip) + " |\n"
-			shown++
 		}
 		out += "\n"
 	}
@@ -108,9 +108,9 @@ func renderTower(now time.Time) string {
 }
 
 func renderBell(id string, now time.Time) string {
-	bell, ok := bells[id]
+	bell, ok := lookupBell(id)
 	if !ok {
-		return "# Bell not found\n\n" + bellhelper.MarkdownLink("Back to the Bell Tower", towerLink("")) + ""
+		return "# Bell not found\n\nOnly waiting bells and the latest " + strconv.Itoa(SettledKeep) + " settled bells are kept.\n\n" + bellhelper.MarkdownLink("Back to the Bell Tower", towerLink("")) + ""
 	}
 	out := "# 🔔 Bell #" + bell.ID + ": " + bell.Label + "\n\n"
 	out += "- Status: **" + statusAt(bell, now) + "**\n"
@@ -127,9 +127,12 @@ func renderBell(id string, now time.Time) string {
 		out += "- Last keeper: `" + bell.Ringer.String() + "`\n"
 	}
 	if bell.SchedulerPath != "" {
-		out += "- Scheduled by realm: " + bell.SchedulerPath + " (credit: " + bellhelper.GNOT(credits[bell.SchedulerPath]) + ")\n"
+		out += "- Scheduled by realm: " + bell.SchedulerPath + " (credit: " + bellhelper.GNOT(CreditOf(bell.SchedulerPath)) + ")\n"
 	} else {
 		out += "- Scheduled by: `" + bell.Owner.String() + "`\n"
+	}
+	if bell.Team {
+		out += "- Team test: scheduled by the Bellringer team's own wallet, not counted as real usage\n"
 	}
 	out += "- Expiry grace: " + bellhelper.HumanDuration(time.Duration(bell.GraceSecs)*time.Second) + " after due\n\n"
 	if bell.Status == StatusWaiting && bell.SchedulerPath != "" {
@@ -144,7 +147,7 @@ func splitOpen(now time.Time) ([]Bell, []Bell) {
 	due := []Bell{}
 	upcoming := []Bell{}
 	for _, id := range openIDs {
-		bell := bells[id]
+		bell, _ := lookupBell(id)
 		if !now.Before(bell.DueAt) {
 			due = append(due, bell)
 		} else {
@@ -160,7 +163,40 @@ func splitOpen(now time.Time) ([]Bell, []Bell) {
 }
 
 func bellCell(bell Bell) string {
-	return bellhelper.MarkdownLink("#"+bell.ID+" "+bell.Label, towerLink("bell/"+bell.ID))
+	cell := bellhelper.MarkdownLink("#"+bell.ID+" "+bell.Label, towerLink("bell/"+bell.ID))
+	if bell.Team {
+		cell += " _(team test)_"
+	}
+	return cell
+}
+
+// renderStats shows usage for real users, with the team's own bells apart.
+func renderStats() string {
+	out := "## 📊 Usage\n\n"
+	out += "Network: `" + runtime.ChainID() + "`. Bells created by the deployer's wallet are **Team tests** and are never counted as real users.\n\n"
+	out += "| | Real users | Team tests |\n|---|---:|---:|\n"
+	out += "| Bells scheduled | " + strconv.Itoa(realStats.Bells) + " | " + strconv.Itoa(teamStats.Bells) + " |\n"
+	out += "| Bells rung | " + strconv.Itoa(realStats.Rings) + " | " + strconv.Itoa(teamStats.Rings) + " |\n"
+	out += "| On-time rate (≤ " + strconv.FormatInt(OnTimeSeconds, 10) + " s late) | " + onTimeCell(realStats) + " | " + onTimeCell(teamStats) + " |\n"
+	out += "| Average delay after due | " + avgDelayCell(realStats) + " | " + avgDelayCell(teamStats) + " |\n"
+	out += "| Tips paid to keepers | " + bellhelper.GNOT(realStats.TipsPaid) + " | " + bellhelper.GNOT(teamStats.TipsPaid) + " |\n"
+	out += "| Distinct callers (signers) | " + strconv.Itoa(callers.Size()) + " | 1 |\n"
+	out += "| Distinct scheduling realms | " + strconv.Itoa(realmsSeen.Size()) + " | — |\n\n"
+	return out
+}
+
+func onTimeCell(s Stats) string {
+	if s.Rings == 0 {
+		return "—"
+	}
+	return strconv.Itoa(s.OnTime*100/s.Rings) + "%"
+}
+
+func avgDelayCell(s Stats) string {
+	if s.Rings == 0 {
+		return "—"
+	}
+	return strconv.FormatInt(s.DelaySecs/int64(s.Rings), 10) + " s"
 }
 
 func targetCell(bell Bell) string {

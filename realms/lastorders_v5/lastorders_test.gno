@@ -1,4 +1,4 @@
-package lastorders_v4
+package lastorders_v5
 
 import (
 	"chain"
@@ -9,10 +9,10 @@ import (
 	"time"
 
 	"gno.land/p/nt/testutils/v0"
-	bellringer "gno.land/r/demo/bellringer_v3"
+	bellringer "gno.land/r/demo/bellringer_v4"
 )
 
-var tavernAddr = chain.PackageAddress("gno.land/r/demo/lastorders_v4")
+var tavernAddr = chain.PackageAddress("gno.land/r/demo/lastorders_v5")
 
 func ugnot(n int64) chain.Coins {
 	return chain.NewCoins(chain.NewCoin("ugnot", n))
@@ -36,7 +36,9 @@ func pays(user address, amount int64) {
 func resetTavern() {
 	bar = Bar{}
 	round = Round{}
-	past = nil
+	past = [roundHistory]Round{}
+	pastNext = 0
+	pastCount = 0
 }
 
 func TestPseudoRandomWinnerIndex(_ realm, t *testing.T) {
@@ -66,7 +68,7 @@ func TestTavernRepeatingRoundsUntilCreditRunsOut(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(landlord))
 	bellID := OpenBar(cross(cur), "Test Arms", 60)
 	firstClose := round.ClosesAt
-	if bar.Status != "Open" || round.Number != 1 || bellringer.CreditOf("gno.land/r/demo/lastorders_v4") != RING_TIP {
+	if bar.Status != "Open" || round.Number != 1 || bellringer.CreditOf("gno.land/r/demo/lastorders_v5") != RING_TIP {
 		t.Fatal("OpenBar must open round 1 with one ring reserved and one prepaid in credit")
 	}
 	if balanceOf(tavernAddr) != 0 {
@@ -105,7 +107,7 @@ func TestTavernRepeatingRoundsUntilCreditRunsOut(cur realm, t *testing.T) {
 	if balanceOf(keeper) != 2*RING_TIP || balanceOf(landlord) != 0 || balanceOf(tavernAddr) != 0 {
 		t.Fatalf("balances: keeper=%d landlord=%d tavern=%d", balanceOf(keeper), balanceOf(landlord), balanceOf(tavernAddr))
 	}
-	if len(past) != 2 || past[0].Winner != buyer || past[1].Winner != "" {
+	if rounds := PastRounds(5); len(rounds) != 2 || rounds[1].Winner != buyer || rounds[0].Winner != "" {
 		t.Fatal("round history")
 	}
 	if !strings.Contains(Render(""), "The bar is closed") {
@@ -137,7 +139,7 @@ func TestLastCallReturnsUnusedRounds(cur realm, t *testing.T) {
 	if balanceOf(keeper) != RING_TIP || balanceOf(landlord) != 2*RING_TIP || balanceOf(tavernAddr) != 0 {
 		t.Fatalf("balances: keeper=%d landlord=%d tavern=%d", balanceOf(keeper), balanceOf(landlord), balanceOf(tavernAddr))
 	}
-	if bellringer.CreditOf("gno.land/r/demo/lastorders_v4") != 0 {
+	if bellringer.CreditOf("gno.land/r/demo/lastorders_v5") != 0 {
 		t.Fatal("unspent credit must be withdrawn")
 	}
 }
@@ -158,8 +160,8 @@ func TestHeroRender(cur realm, t *testing.T) {
 	for _, want := range []string{
 		"# 🍺 The Last Orders Tavern", "Round 1 at *The Bellringer Arms*", "Last orders in 4m 30s",
 		"| 1 | 0.01 GNOT | 0.01 GNOT |",
-		"/r/demo/lastorders_v4$help&func=BuyTicket&.send=10000ugnot",
-		"/r/demo/bellringer_v3$help&func=TopUp&.send=25000ugnot&realmPath=gno.land%2Fr%2Fdemo%2Flastorders_v4",
+		"/r/demo/lastorders_v5$help&func=BuyTicket&.send=10000ugnot",
+		"/r/demo/bellringer_v4$help&func=TopUp&.send=25000ugnot&realmPath=gno.land%2Fr%2Fdemo%2Flastorders_v5",
 		"3 more round(s) prepaid", "rings every 5m 00s",
 	} {
 		if !strings.Contains(out, want) {

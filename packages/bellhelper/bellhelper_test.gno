@@ -59,13 +59,13 @@ func TestGNOTAndShortAddress(t *testing.T) {
 }
 
 func TestCallLink(t *testing.T) {
-	got := CallLink("gno.land/r/g1abc/lastorders_v4", "BuyTicket", 10000)
-	want := "/r/g1abc/lastorders_v4$help&func=BuyTicket&.send=10000ugnot"
+	got := CallLink("gno.land/r/g1abc/lastorders_v5", "BuyTicket", 10000)
+	want := "/r/g1abc/lastorders_v5$help&func=BuyTicket&.send=10000ugnot"
 	if got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}
-	got = CallLink("gno.land/r/g1abc/questtimer_v4", "Complete", 0, "questID", "7")
-	want = "/r/g1abc/questtimer_v4$help&func=Complete&questID=7"
+	got = CallLink("gno.land/r/g1abc/questtimer_v5", "Complete", 0, "questID", "7")
+	want = "/r/g1abc/questtimer_v5$help&func=Complete&questID=7"
 	if got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}

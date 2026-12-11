@@ -23,13 +23,13 @@ const (
 	defaultRPC            = "https://rpc.onyx.testnets.gno.land:443"
 	defaultChainID        = "onyx-1"
 	defaultLimit          = 100
-	defaultBellringerPath = "gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v3"
+	defaultBellringerPath = "gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v4"
 )
 
 var (
 	targetPattern = regexp.MustCompile("^gno\\.land/r/[a-zA-Z0-9._/-]+$")
-	// Only the current Bell Tower (v3) is accepted; earlier versions are retired.
-	bellringerPathPattern = regexp.MustCompile(`/bellringer_v3$`)
+	// Only the current Bell Tower (v4) is accepted; earlier versions are retired.
+	bellringerPathPattern = regexp.MustCompile(`/bellringer_v4$`)
 	// argPattern mirrors bellhelper.ValidArg: 1-64 safe characters, never
 	// starting with a space or "-" so it can't be mistaken for a flag.
 	argPattern    = regexp.MustCompile(`^[A-Za-z0-9._:][A-Za-z0-9 ._:-]{0,63}$`)
@@ -298,6 +298,20 @@ func run(parent context.Context) error {
 		"-insecure-password-stdin", "-quiet"); err != nil {
 		return fmt.Errorf("recover keeper key: %w: %s", err, strings.TrimSpace(out))
 	}
+	if minBalanceUgnot, err = parseMinBalance(os.Getenv("KEEPER_MIN_BALANCE_UGNOT")); err != nil {
+		return err
+	}
+	if minBalanceUgnot > 0 {
+		list, err := command(ctx, binary, nil, "list", "--home", keyHome)
+		if err != nil {
+			return fmt.Errorf("list keeper key: %w", err)
+		}
+		keeperAddress = parseKeyAddress(list, "bellringer-keeper")
+		if !strings.HasPrefix(keeperAddress, "g1") {
+			return errors.New("could not read the keeper address for the balance floor")
+		}
+		log.Printf("keeper wallet floor: %dugnot (chain %s)", minBalanceUgnot, chainID)
+	}
 
 	mode := strings.ToLower(strings.TrimSpace(envOr("KEEPER_MODE", "daemon")))
 	if mode == "once" {
@@ -372,6 +386,9 @@ func pollDueBells(ctx context.Context, binary, chainID, rpc, bellPath, keyHome s
 	if len(calls) == 0 {
 		return nil
 	}
+	if ok, err := balanceGuard(ctx, rpc); !ok {
+		return err
+	}
 
 	var failures []error
 	var outage error
@@ -437,6 +454,113 @@ func pollDueBells(ctx context.Context, binary, chainID, rpc, bellPath, keyHome s
 		return errors.Join(failures...)
 	}
 	return outage
+}
+
+// Wallet floor: with KEEPER_MIN_BALANCE_UGNOT set (the mainnet keeper uses
+// 10 GNOT), the keeper refuses to send any transaction while its wallet holds
+// less, so a busy tower can never drain the deployer's wallet.
+var (
+	keeperAddress     string
+	minBalanceUgnot   int64
+	balancePattern    = regexp.MustCompile(`^"?([0-9]+)ugnot"?$`)
+	balanceLookupFunc = walletBalance
+)
+
+func parseMinBalance(value string) (int64, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0, nil
+	}
+	n, err := strconv.ParseInt(value, 10, 64)
+	if err != nil || n < 0 {
+		return 0, fmt.Errorf("invalid KEEPER_MIN_BALANCE_UGNOT %q: expected a whole number of ugnot", value)
+	}
+	return n, nil
+}
+
+// parseUgnotBalance reads the ugnot amount from a bank/balances query result
+// ("50000000ugnot", possibly quoted; "" means an empty wallet).
+func parseUgnotBalance(data string) (int64, error) {
+	data = strings.TrimSpace(data)
+	if data == "" || data == `""` {
+		return 0, nil
+	}
+	for _, coin := range strings.Split(strings.Trim(data, `"`), ",") {
+		if m := balancePattern.FindStringSubmatch(strings.TrimSpace(coin)); m != nil {
+			return strconv.ParseInt(m[1], 10, 64)
+		}
+	}
+	if !strings.Contains(data, "ugnot") {
+		return 0, nil
+	}
+	return 0, fmt.Errorf("unrecognised balance %q", data)
+}
+
+// walletBalance queries bank/balances/<addr> over the RPC's abci_query.
+func walletBalance(ctx context.Context, rpc, addr string) (int64, error) {
+	reqCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	url := strings.TrimRight(rpc, "/") + `/abci_query?path="bank/balances/` + addr + `"`
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, url, nil)
+	if err != nil {
+		return 0, err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return 0, err
+	}
+	var payload struct {
+		Result struct {
+			Response struct {
+				ResponseBase struct {
+					Data []byte `json:"Data"`
+				} `json:"ResponseBase"`
+			} `json:"response"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return 0, err
+	}
+	return parseUgnotBalance(string(payload.Result.Response.ResponseBase.Data))
+}
+
+// balanceGuard returns ok=false when the wallet is below the floor (with a
+// nil error: refusing to spend is the intended outcome, not a failure) or
+// when the balance cannot be read (with that error).
+func balanceGuard(ctx context.Context, rpc string) (bool, error) {
+	if minBalanceUgnot <= 0 {
+		return true, nil
+	}
+	balance, err := balanceLookupFunc(ctx, rpc, keeperAddress)
+	if err != nil {
+		return false, fmt.Errorf("read keeper wallet balance: %w", err)
+	}
+	if balance < minBalanceUgnot {
+		fmt.Printf("::warning::Keeper wallet holds %dugnot, below the %dugnot floor (KEEPER_MIN_BALANCE_UGNOT); refusing to send any transaction.\n", balance, minBalanceUgnot)
+		log.Printf("keeper paused: wallet %dugnot < floor %dugnot", balance, minBalanceUgnot)
+		return false, nil
+	}
+	return true, nil
+}
+
+func parseKeyAddress(list string, keyName string) string {
+	for _, line := range strings.Split(list, "\n") {
+		if !strings.Contains(line, keyName) {
+			continue
+		}
+		fields := strings.Fields(line)
+		for i, f := range fields {
+			if f == "addr:" && i+1 < len(fields) {
+				return strings.TrimSuffix(fields[i+1], ",")
+			}
+		}
+	}
+	return ""
 }
 
 func extractTxHash(output string) string {

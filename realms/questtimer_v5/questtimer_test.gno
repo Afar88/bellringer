@@ -1,4 +1,4 @@
-package questtimer_v4
+package questtimer_v5
 
 import (
 	"chain"
@@ -9,10 +9,10 @@ import (
 	"time"
 
 	"gno.land/p/nt/testutils/v0"
-	bellringer "gno.land/r/demo/bellringer_v3"
+	bellringer "gno.land/r/demo/bellringer_v4"
 )
 
-var questAddr = chain.PackageAddress("gno.land/r/demo/questtimer_v4")
+var questAddr = chain.PackageAddress("gno.land/r/demo/questtimer_v5")
 
 func ugnot(n int64) chain.Coins {
 	return chain.NewCoins(chain.NewCoin("ugnot", n))
@@ -63,7 +63,7 @@ func TestBellArgumentsTargetTheRightQuest(cur realm, t *testing.T) {
 		t.Fatalf("both rewards must be escrowed here, tips pulled by Bellringer; balance=%d", balanceOf(questAddr))
 	}
 	b1 := bellringer.GetBell(GetQuest(q1).BellID)
-	if b1.Action != "Expire" || b1.Arg != q1 || b1.Target != "gno.land/r/demo/questtimer_v4" {
+	if b1.Action != "Expire" || b1.Arg != q1 || b1.Target != "gno.land/r/demo/questtimer_v5" {
 		t.Fatalf("bell must call Expire(%q), got %s(%q)", q1, b1.Action, b1.Arg)
 	}
 
@@ -81,7 +81,7 @@ func TestBellArgumentsTargetTheRightQuest(cur realm, t *testing.T) {
 	// Quest 1 expires: the keeper calls Expire with the bell's argument.
 	os.Sleep(2 * time.Minute)
 	queue := bellringer.DueBellQueue(10)
-	if !strings.Contains(queue, GetQuest(q1).BellID+"|gno.land/r/demo/questtimer_v4|Expire|"+q1) {
+	if !strings.Contains(queue, GetQuest(q1).BellID+"|gno.land/r/demo/questtimer_v5|Expire|"+q1) {
 		t.Fatalf("keeper queue must carry the quest ID argument:\n%s", queue)
 	}
 	pays(keeper, 0)

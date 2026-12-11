@@ -2,6 +2,15 @@ name: Demo
 
 on:
   workflow_dispatch:
+    inputs:
+      network:
+        description: "testnet = Onyx (onyx-1); mainnet = Gno.land mainnet (gnoland-1). Mainnet bells come from the deployer wallet and show as Team tests."
+        required: true
+        default: testnet
+        type: choice
+        options:
+          - testnet
+          - mainnet
 
 permissions:
   contents: read
@@ -17,14 +26,17 @@ jobs:
     timeout-minutes: 20
     env:
       GNO_MNEMONIC: ${{ secrets.GNO_MNEMONIC }}
-      GNOLAND_CHAIN_ID: onyx-1
-      GNOLAND_RPC: https://rpc.onyx.testnets.gno.land:443
+      GNOLAND_CHAIN_ID: ${{ inputs.network == 'mainnet' && 'gnoland-1' || 'onyx-1' }}
+      GNOLAND_RPC: ${{ inputs.network == 'mainnet' && 'https://rpc.gno.land:443' || 'https://rpc.onyx.testnets.gno.land:443' }}
+      GNOWEB_URL: ${{ inputs.network == 'mainnet' && 'https://gno.land' || 'https://onyx.testnets.gno.land' }}
+      KEEPER_MIN_BALANCE_UGNOT: ${{ inputs.network == 'mainnet' && '10000000' || '' }}
+      DEMO_LABEL: ${{ inputs.network == 'mainnet' && 'Team test' || 'Bellringer judge demo' }}
       GNOKEY: /home/runner/.gno/bin/gnokey
       DEMO_ADDRESS: g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e
       BELLHELPER_PATH: gno.land/p/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellhelper
-      BELLRINGER_PATH: gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v3
-      LASTORDERS_PATH: gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v4
-      QUESTTIMER_PATH: gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v4
+      BELLRINGER_PATH: gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v4
+      LASTORDERS_PATH: gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v5
+      QUESTTIMER_PATH: gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v5
       DEMO_KEY_NAME: bellringer-demo
     steps:
       - uses: actions/checkout@v4
@@ -146,7 +158,10 @@ jobs:
           fi
 
           printf 'Demo signer: %s\n' "$ADDRESS"
-          echo "The recovered signer matches the deployed Onyx realms."
+          echo "The recovered signer matches the deployed realms on $GNOLAND_CHAIN_ID."
+          BALANCE="$("$GNOKEY" query "bank/balances/$ADDRESS" -remote "$GNOLAND_RPC" 2>/dev/null | sed -nE 's/^data: "?([^"]*)"?$/\1/p' | head -n 1)"
+          printf 'DEMO_START_BALANCE=%s\n' "${BALANCE:-unknown}" >> "$GITHUB_ENV"
+          printf 'Starting balance: %s\n' "${BALANCE:-unknown}"
 
 
       - name: Verify the versioned packages are live
@@ -157,7 +172,7 @@ jobs:
             response="$("$GNOKEY" query vm/qpkgmeta_json --data "$path" -remote "$GNOLAND_RPC" 2>/dev/null || true)"
             status="$(printf '%s\n' "$response" | sed -nE 's/.*"status"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' | head -n 1)"
             if [[ "$status" != "live" ]]; then
-              echo "::error::Required package $path is not live (status: ${status:-unknown}). Run Deploy Bellringer to Onyx with step=deploy first."
+              echo "::error::Required package $path is not live (status: ${status:-unknown}). Run Deploy Bellringer with step=deploy on this network first."
               exit 1
             fi
             printf 'Verified live package: %s\n' "$path"
@@ -178,12 +193,12 @@ jobs:
 
           echo "### Demo transactions" >> "$GITHUB_STEP_SUMMARY"
           # 2 x 5000ugnot prepays two rings of the repeating "last orders" bell.
-          call_realm "Open the tavern (60s rounds, 2 prepaid rings)" "$LASTORDERS_PATH" OpenBar 10000ugnot "Bellringer judge demo" 60
+          call_realm "Open the tavern (60s rounds, 2 prepaid rings)" "$LASTORDERS_PATH" OpenBar 10000ugnot "$DEMO_LABEL" 60
           TAVERN_BELL_ID="${CALL_RESULT:-$(query_string "$LASTORDERS_PATH.GetBar().BellID")}"
           [[ "$TAVERN_BELL_ID" =~ ^[0-9]+$ ]] || { echo "::error::Invalid tavern bell ID."; exit 1; }
           call_realm "Buy a round 1 ticket" "$LASTORDERS_PATH" BuyTicket 10000ugnot
 
-          call_realm "Post a quest (bell carries the quest ID)" "$QUESTTIMER_PATH" PostQuestIn 6000ugnot "Bellringer judge demo quest" 60 1000
+          call_realm "Post a quest (bell carries the quest ID)" "$QUESTTIMER_PATH" PostQuestIn 6000ugnot "$DEMO_LABEL quest" 60 1000
           QUEST_ID="${CALL_RESULT:-$(query_string "$QUESTTIMER_PATH.LatestQuestID()")}"
           [[ "$QUEST_ID" =~ ^[0-9]+$ ]] || { echo "::error::Invalid quest ID."; exit 1; }
           QUEST_BELL_ID="$(query_string "$QUESTTIMER_PATH.GetQuest(\"$QUEST_ID\").BellID")"
@@ -248,14 +263,16 @@ jobs:
             exit 1
           fi
           {
-            echo "### Verified on Onyx"
+            END_BALANCE="$("$GNOKEY" query "bank/balances/$DEMO_ADDRESS" -remote "$GNOLAND_RPC" 2>/dev/null | sed -nE 's/^data: "?([^"]*)"?$/\1/p' | head -n 1)"
+            echo "### Verified on $GNOLAND_CHAIN_ID"
+            echo "- Wallet balance: $DEMO_START_BALANCE before, ${END_BALANCE:-unknown} after"
             echo "- Repeating tavern bell #$TAVERN_BELL_ID: rung **2** times, then **Finished** (credit spent); bar **Closed**"
             echo "- Quest $QUEST_ID bell #$QUEST_BELL_ID: **Rung** with argument \`$QUEST_ID\`; quest **Expired**, reward refunded"
             echo ""
             echo "### gnoweb links"
-            echo "- [Last Orders Tavern](https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/lastorders_v4)"
-            echo "- [Bell Tower](https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/bellringer_v3)"
-            echo "- [Quest Timer](https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/questtimer_v4)"
+            echo "- [Last Orders Tavern]($GNOWEB_URL/r/$DEMO_ADDRESS/lastorders_v5)"
+            echo "- [Bell Tower]($GNOWEB_URL/r/$DEMO_ADDRESS/bellringer_v4)"
+            echo "- [Quest Timer]($GNOWEB_URL/r/$DEMO_ADDRESS/questtimer_v5)"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Remove temporary keybase

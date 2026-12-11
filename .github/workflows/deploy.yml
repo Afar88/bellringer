@@ -1,4 +1,4 @@
-name: Deploy Bellringer to Onyx
+name: Deploy Bellringer
 
 on:
   workflow_dispatch:
@@ -10,12 +10,30 @@ on:
         options:
           - address
           - deploy
+      network:
+        description: "testnet = Onyx (onyx-1); mainnet = Gno.land mainnet (gnoland-1)"
+        required: true
+        default: testnet
+        type: choice
+        options:
+          - testnet
+          - mainnet
+      chain_id:
+        description: "Optional chain ID override (blank = the network's default)"
+        required: false
+        default: ""
+        type: string
+      rpc:
+        description: "Optional RPC override (blank = the network's default)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: bellringer-deploy
+  group: bellringer-deploy-${{ inputs.network }}
   cancel-in-progress: false
 
 jobs:
@@ -25,8 +43,10 @@ jobs:
     env:
       GNO_MNEMONIC: ${{ secrets.GNO_MNEMONIC }}
       DEPLOY_STEP: ${{ inputs.step }}
-      GNOLAND_CHAIN_ID: onyx-1
-      GNOLAND_RPC: https://rpc.onyx.testnets.gno.land:443
+      GNOLAND_CHAIN_ID: ${{ inputs.chain_id != '' && inputs.chain_id || (inputs.network == 'mainnet' && 'gnoland-1' || 'onyx-1') }}
+      GNOLAND_RPC: ${{ inputs.rpc != '' && inputs.rpc || (inputs.network == 'mainnet' && 'https://rpc.gno.land:443' || 'https://rpc.onyx.testnets.gno.land:443') }}
+      GNOWEB_URL: ${{ inputs.network == 'mainnet' && 'https://gno.land' || 'https://onyx.testnets.gno.land' }}
+      NETWORK: ${{ inputs.network || 'testnet' }}
       GNOKEY: /home/runner/.gno/bin/gnokey
       DEPLOY_KEY_NAME: bellringer-deployer
       # The demo realms live under this wallet's namespace. Refuse to deploy
@@ -34,7 +54,10 @@ jobs:
       EXPECTED_DEPLOYER: g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e
       # Packages are deployed without their _test.gno files (tests run in CI),
       # which keeps AddPackage well under this cap. Onyx's block MaxGas is 3B.
-      DEPLOY_GAS_CAP: 50000000
+      DEPLOY_GAS_CAP: 80000000
+      # Upper bound on the storage deposit each package may lock (only the
+      # bytes actually stored are charged: 100ugnot per byte on both chains).
+      DEPLOY_MAX_DEPOSIT: 20000000ugnot
     steps:
       - uses: actions/checkout@v4
 
@@ -166,6 +189,7 @@ jobs:
           fi
 
           # Always report the recovered address before attempting the balance query.
+          printf 'Network: %s (chain ID %s, RPC %s)\n' "$NETWORK" "$GNOLAND_CHAIN_ID" "$GNOLAND_RPC"
           printf 'Address: %s\n' "$ADDRESS"
           if [[ "$ADDRESS" != "$EXPECTED_DEPLOYER" ]]; then
             echo "::error::Recovered deployer $ADDRESS is not the expected deployer $EXPECTED_DEPLOYER; refusing to continue."
@@ -174,7 +198,7 @@ jobs:
           printf 'Deployer address matches the expected wallet: %s\n' "$EXPECTED_DEPLOYER"
 
           BALANCE_RESULT="$("$GNOKEY" query "bank/balances/$ADDRESS" -remote "$GNOLAND_RPC" 2>/dev/null)" || {
-            echo "::error::Could not read the wallet's Onyx balance."
+            echo "::error::Could not read the wallet's balance on $GNOLAND_CHAIN_ID."
             exit 1
           }
           BALANCE="$(printf '%s\n' "$BALANCE_RESULT" | sed -nE 's/^data: "?([^"]*)"?$/\1/p' | head -n 1)"
@@ -187,7 +211,7 @@ jobs:
           fi
 
           if [[ "$BALANCE" =~ ^0+(ugnot)?$ ]]; then
-            echo "::error::Fund $ADDRESS at https://faucet.gno.land (Onyx) first."
+            echo "::error::Fund $ADDRESS on $GNOLAND_CHAIN_ID first (Onyx: https://faucet.gno.land)."
             exit 1
           fi
 
@@ -250,7 +274,7 @@ jobs:
             local name="$2"
             local source_dir="$3"
             local path="gno.land/$kind/$ADDRESS/$name"
-            local url="https://onyx.testnets.gno.land/$kind/$ADDRESS/$name"
+            local url="$GNOWEB_URL/$kind/$ADDRESS/$name"
             local pkg_dir
             local status output tx_hash
             local simulation_output suggested_gas gas_wanted gas_fee
@@ -268,8 +292,9 @@ jobs:
                   printf 'Already deployed: %s\nTX: existing pending deployment (no new transaction)\nGnoweb: %s\n' "$path" "$url"
                   return 0
                 fi
-                echo "::error::Package is present but did not become live: $path"
-                return 1
+                echo "::notice::$path is submitted and parked (inert) until a package approver enables it; no new transaction sent."
+                PENDING+=("$path")
+                return 0
                 ;;
               absent)
                 ;;
@@ -294,6 +319,7 @@ jobs:
               -pkgdir "$pkg_dir" \
               -gas-fee "$simulation_gas_fee" \
               -gas-wanted "$simulation_gas_wanted" \
+              -max-deposit "$DEPLOY_MAX_DEPOSIT" \
               -chainid "$GNOLAND_CHAIN_ID" \
               -remote "$GNOLAND_RPC" \
               -simulate only \
@@ -324,6 +350,7 @@ jobs:
               -pkgdir "$pkg_dir" \
               -gas-fee "$gas_fee" \
               -gas-wanted "$gas_wanted" \
+              -max-deposit "$DEPLOY_MAX_DEPOSIT" \
               -chainid "$GNOLAND_CHAIN_ID" \
               -remote "$GNOLAND_RPC" \
               -broadcast \
@@ -346,16 +373,37 @@ jobs:
 
             printf 'Deployed package submitted: %s\nTX: %s\nGnoweb: %s\n' "$path" "$tx_hash" "$url"
             if ! wait_until_live "$path"; then
+              if [[ "$(package_status "$path")" == "inert" ]]; then
+                # code_submission_policy is "inert" on Onyx and mainnet: the
+                # package goes live when a package approver enables it.
+                echo "::notice::$path was submitted and is parked (inert) until a package approver enables it."
+                PENDING+=("$path")
+                return 0
+              fi
               echo "::error::Transaction was submitted, but $path did not become live before the wait window ended."
               return 1
             fi
           }
+          PENDING=()
 
           # Dependency order: every realm imports bellhelper, and the two demo
           # realms import Bellringer.
           deploy_package p bellhelper ./packages/bellhelper
-          deploy_package r bellringer_v3 ./realms/bellringer_v3
-          deploy_package r lastorders_v4 ./realms/lastorders_v4
-          deploy_package r questtimer_v4 ./realms/questtimer_v4
+          deploy_package r bellringer_v4 ./realms/bellringer_v4
+          deploy_package r lastorders_v5 ./realms/lastorders_v5
+          deploy_package r questtimer_v5 ./realms/questtimer_v5
 
-          printf '\nThe keeper workflow rings this Bell Tower: gno.land/r/%s/bellringer_v3\n' "$ADDRESS"
+          printf '\nThe keeper workflow rings this Bell Tower: gno.land/r/%s/bellringer_v4\n' "$ADDRESS"
+          END_BALANCE="$("$GNOKEY" query "bank/balances/$ADDRESS" -remote "$GNOLAND_RPC" 2>/dev/null | sed -nE 's/^data: "?([^"]*)"?$/\1/p' | head -n 1)"
+          printf 'Balance before: %s\nBalance after: %s\n' "$BALANCE" "${END_BALANCE:-unknown}"
+          {
+            echo "### Deploy on $GNOLAND_CHAIN_ID"
+            echo "- Balance before: $BALANCE, after: ${END_BALANCE:-unknown}"
+            for path in bellhelper bellringer_v4 lastorders_v5 questtimer_v5; do
+              kind=r; [[ "$path" == bellhelper ]] && kind=p
+              echo "- $kind/$ADDRESS/$path: $(package_status "gno.land/$kind/$ADDRESS/$path") ($GNOWEB_URL/$kind/$ADDRESS/$path)"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+          if (( ${#PENDING[@]} > 0 )); then
+            printf '::notice::Awaiting package approval: %s\n' "${PENDING[*]}"
+          fi
