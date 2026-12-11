@@ -54,7 +54,7 @@ jobs:
       EXPECTED_DEPLOYER: g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e
       # Packages are deployed without their _test.gno files (tests run in CI),
       # which keeps AddPackage well under this cap. Onyx's block MaxGas is 3B.
-      DEPLOY_GAS_CAP: 50000000
+      DEPLOY_GAS_CAP: 80000000
       # Upper bound on the storage deposit each package may lock (only the
       # bytes actually stored are charged: 100ugnot per byte on both chains).
       DEPLOY_MAX_DEPOSIT: 20000000ugnot
