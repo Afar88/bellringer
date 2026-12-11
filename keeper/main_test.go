@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -104,7 +106,7 @@ func TestResolveBellringerPathUsesDeployedDefault(t *testing.T) {
 }
 
 func TestResolveBellringerPathAllowsOverrideAndRejectsInvalidPath(t *testing.T) {
-	override := "gno.land/r/g1abc/bellringer_v3"
+	override := "gno.land/r/g1abc/bellringer_v4"
 	got, err := resolveBellringerPath("  " + override + "  ")
 	if err != nil {
 		t.Fatal(err)
@@ -115,12 +117,12 @@ func TestResolveBellringerPathAllowsOverrideAndRejectsInvalidPath(t *testing.T) 
 	if _, err := resolveBellringerPath("https://example.com/bellringer"); err == nil {
 		t.Fatal("invalid non-realm path must be rejected")
 	}
-	for _, retired := range []string{"gno.land/r/g1abc/bellringer", "gno.land/r/g1abc/bellringer_v1", "gno.land/r/g1abc/bellringer_v4", "gno.land/r/g1abc/bellringer_v30"} {
+	for _, retired := range []string{"gno.land/r/g1abc/bellringer", "gno.land/r/g1abc/bellringer_v1", "gno.land/r/g1abc/bellringer_v3", "gno.land/r/g1abc/bellringer_v40"} {
 		if _, err := resolveBellringerPath(retired); err == nil {
 			t.Fatalf("retired or unknown Bell Tower path %q must be rejected", retired)
 		}
 	}
-	if _, err := resolveBellringerPath("gno.land/r/g1abc/lastorders_v4"); err == nil {
+	if _, err := resolveBellringerPath("gno.land/r/g1abc/lastorders_v5"); err == nil {
 		t.Fatal("a non-Bellringer realm path must be rejected")
 	}
 }
@@ -206,13 +208,13 @@ func TestPollBackoffCapsAtThirtySeconds(t *testing.T) {
 }
 
 func TestParseQueueWithArguments(t *testing.T) {
-	got, err := parseQueue("3|gno.land/r/g1abc/lastorders_v4|Close\n4|gno.land/r/g1abc/questtimer_v4|Expire|12\n5|gno.land/r/g1abc/x|Greet|Round 3: last-orders_ok.\n")
+	got, err := parseQueue("3|gno.land/r/g1abc/lastorders_v5|Close\n4|gno.land/r/g1abc/questtimer_v5|Expire|12\n5|gno.land/r/g1abc/x|Greet|Round 3: last-orders_ok.\n")
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []BellCall{
-		{ID: "3", Target: "gno.land/r/g1abc/lastorders_v4", Action: "Close"},
-		{ID: "4", Target: "gno.land/r/g1abc/questtimer_v4", Action: "Expire", Arg: "12"},
+		{ID: "3", Target: "gno.land/r/g1abc/lastorders_v5", Action: "Close"},
+		{ID: "4", Target: "gno.land/r/g1abc/questtimer_v5", Action: "Expire", Arg: "12"},
 		{ID: "5", Target: "gno.land/r/g1abc/x", Action: "Greet", Arg: "Round 3: last-orders_ok."},
 	}
 	if len(got) != len(want) {
@@ -244,11 +246,11 @@ func TestRejectUnsafeArguments(t *testing.T) {
 }
 
 func TestCallArgsPassesArgumentOnlyWhenPresent(t *testing.T) {
-	plain := BellCall{ID: "1", Target: "gno.land/r/g1abc/lastorders_v4", Action: "Close"}
-	if got := strings.Join(plain.callArgs(), " "); got != "maketx call -pkgpath gno.land/r/g1abc/lastorders_v4 -func Close" {
+	plain := BellCall{ID: "1", Target: "gno.land/r/g1abc/lastorders_v5", Action: "Close"}
+	if got := strings.Join(plain.callArgs(), " "); got != "maketx call -pkgpath gno.land/r/g1abc/lastorders_v5 -func Close" {
 		t.Fatalf("zero-arg call = %q", got)
 	}
-	withArg := BellCall{ID: "2", Target: "gno.land/r/g1abc/questtimer_v4", Action: "Expire", Arg: "7"}
+	withArg := BellCall{ID: "2", Target: "gno.land/r/g1abc/questtimer_v5", Action: "Expire", Arg: "7"}
 	args := withArg.callArgs()
 	if len(args) != 8 || args[6] != "-args" || args[7] != "7" {
 		t.Fatalf("one-arg call = %q", args)
@@ -330,5 +332,59 @@ func TestExceedsGasCeilingOnlyForOutOfGasAtCeiling(t *testing.T) {
 	}
 	if exceedsGasCeiling("insufficient funds", maxGasWanted) {
 		t.Fatal("other errors at the ceiling are real failures")
+	}
+}
+
+func TestParseUgnotBalance(t *testing.T) {
+	cases := map[string]int64{`"50000000ugnot"`: 50000000, `""`: 0, "": 0, `"7ugnot,3foo"`: 7, `"3foo,9ugnot"`: 9, `"5foo"`: 0}
+	for in, want := range cases {
+		got, err := parseUgnotBalance(in)
+		if err != nil || got != want {
+			t.Fatalf("parseUgnotBalance(%q) = %d, %v; want %d", in, got, err, want)
+		}
+	}
+}
+
+func TestParseMinBalance(t *testing.T) {
+	if n, err := parseMinBalance(""); err != nil || n != 0 {
+		t.Fatal("empty floor means no floor")
+	}
+	if n, err := parseMinBalance(" 10000000 "); err != nil || n != 10000000 {
+		t.Fatal("10 GNOT floor")
+	}
+	for _, bad := range []string{"-1", "10GNOT", "1.5"} {
+		if _, err := parseMinBalance(bad); err == nil {
+			t.Fatalf("%q must be rejected", bad)
+		}
+	}
+}
+
+func TestBalanceGuardRefusesBelowFloor(t *testing.T) {
+	defer func(old func(context.Context, string, string) (int64, error), floor int64) {
+		balanceLookupFunc, minBalanceUgnot = old, floor
+	}(balanceLookupFunc, minBalanceUgnot)
+	minBalanceUgnot = 10000000
+	balanceLookupFunc = func(context.Context, string, string) (int64, error) { return 9999999, nil }
+	if ok, err := balanceGuard(context.Background(), "rpc"); ok || err != nil {
+		t.Fatalf("below the floor the keeper must refuse without failing: ok=%v err=%v", ok, err)
+	}
+	balanceLookupFunc = func(context.Context, string, string) (int64, error) { return 10000000, nil }
+	if ok, err := balanceGuard(context.Background(), "rpc"); !ok || err != nil {
+		t.Fatal("at the floor the keeper may send")
+	}
+	balanceLookupFunc = func(context.Context, string, string) (int64, error) { return 0, errors.New("down") }
+	if ok, err := balanceGuard(context.Background(), "rpc"); ok || err == nil {
+		t.Fatal("an unreadable balance must not be treated as funded")
+	}
+	minBalanceUgnot = 0
+	if ok, _ := balanceGuard(context.Background(), "rpc"); !ok {
+		t.Fatal("no floor configured means no check")
+	}
+}
+
+func TestParseKeyAddress(t *testing.T) {
+	list := "0. bellringer-keeper (local) - addr: g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e pub: gpub1abc, path: <nil>\n"
+	if got := parseKeyAddress(list, "bellringer-keeper"); got != "g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e" {
+		t.Fatalf("got %q", got)
 	}
 }

@@ -260,7 +260,7 @@ func TestPollDueBellsSkipsWhenSimulationCannotReachOnyx(t *testing.T) {
 	counter := filepath.Join(dir, "calls")
 	// The queue read succeeds with one due bell; every simulation gets a 504.
 	queue := `height: 0
-data: {"results":[{"T":{"@type":"/gno.PrimitiveType","value":"16"},"V":{"@type":"/gno.StringValue","value":"7|gno.land/r/demo/lastorders_v4|Close"}}]}`
+data: {"results":[{"T":{"@type":"/gno.PrimitiveType","value":"16"},"V":{"@type":"/gno.StringValue","value":"7|gno.land/r/demo/lastorders_v5|Close"}}]}`
 	script := fmt.Sprintf(`#!/bin/sh
 echo "$1" >> '%s'
 if [ "$1" = query ]; then

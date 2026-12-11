@@ -162,7 +162,7 @@ Gno packages are immutable, so changes ship as new versioned paths.
 
 ~~~sh
 export GNOROOT=/path/to/gnolang/gno   # v1.8.0 source
-for dir in packages/bellhelper realms/bellringer_v3 realms/lastorders_v4 realms/questtimer_v4 examples/hello_bell; do
+for dir in packages/bellhelper realms/bellringer_v4 realms/lastorders_v5 realms/questtimer_v5 examples/hello_bell; do
   (cd "$dir" && gno fmt ./... && gno lint ./... && gno test ./...)
 done
 (cd keeper && go test ./...)

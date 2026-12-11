@@ -27,4 +27,4 @@ sed -i "s#gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e#gno.land/r/$addres
 sed -i "s#DEMO_ADDRESS: g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e#DEMO_ADDRESS: $address#" "$root/.github/workflows/demo.yml"
 
 echo "Configured all realm imports and deployment paths for gno.land/r/$address."
-echo "Review the diff, then deploy p/bellhelper, bellringer_v3, lastorders_v4 and questtimer_v4 in that order."
+echo "Review the diff, then deploy p/bellhelper, bellringer_v4, lastorders_v5 and questtimer_v5 in that order."

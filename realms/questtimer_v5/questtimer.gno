@@ -1,7 +1,7 @@
-// Package questtimer_v4 escrows GNOT rewards for quests with deadlines.
+// Package questtimer_v5 escrows GNOT rewards for quests with deadlines.
 // Many quests can be open at once: each quest's Bellringer bell carries the
 // quest ID as its argument, so the keeper calls Expire("<questID>").
-package questtimer_v4
+package questtimer_v5
 
 import (
 	"chain"
@@ -13,14 +13,16 @@ import (
 	"time"
 
 	"gno.land/p/demo/bellhelper"
-	bellringer "gno.land/r/demo/bellringer_v3"
+	"gno.land/p/nt/avl/v0"
+	bellringer "gno.land/r/demo/bellringer_v4"
 )
 
 const (
 	QUEST_TIP     int64 = 5000
 	MaxReward     int64 = 1000000000000
 	MaxOpenQuests       = 100
-	selfPath            = "gno.land/r/demo/questtimer_v4"
+	selfPath            = "gno.land/r/demo/questtimer_v5"
+	doneKeep            = 10
 )
 
 type Quest struct {
@@ -35,8 +37,10 @@ type Quest struct {
 }
 
 var (
-	quests     = map[string]Quest{}
-	questOrder []string
+	quests     = avl.NewTree() // quest ID -> Quest (O(log n) per access, so gas stays flat)
+	openQuests []string        // open quest IDs, at most MaxOpenQuests
+	doneRing   [doneKeep]string
+	doneNext   int
 	openCount  int
 	nextQuest  = 1
 )
@@ -87,8 +91,8 @@ func postQuest(cur realm, title string, deadline time.Time, reward int64) string
 		ID: id, BellID: bellID, Title: title, Poster: unsafe.OriginCaller(),
 		Reward: reward, Deadline: deadline, Status: "Open",
 	}
-	quests[id] = quest
-	questOrder = append(questOrder, id)
+	quests.Set(id, quest)
+	openQuests = append(openQuests, id)
 	openCount++
 	chain.Emit("QuestPosted", "questID", id, "bellID", bellID, "poster", quest.Poster.String(), "reward", strconv.FormatInt(reward, 10))
 	return id
@@ -111,7 +115,8 @@ func Complete(cur realm, questID string) {
 	send(cur, completer, quest.Reward)
 	quest.Status = "Completed"
 	quest.Completer = completer
-	quests[questID] = quest
+	quests.Set(questID, quest)
+	settleQuest(questID)
 	openCount--
 	chain.Emit("QuestCompleted", "questID", questID, "completer", completer.String())
 }
@@ -130,7 +135,8 @@ func Expire(cur realm, questID string) {
 	bellringer.Ring(cross(cur), quest.BellID)
 	send(cur, quest.Poster, quest.Reward)
 	quest.Status = "Expired"
-	quests[questID] = quest
+	quests.Set(questID, quest)
+	settleQuest(questID)
 	openCount--
 	chain.Emit("QuestExpired", "questID", questID, "poster", quest.Poster.String())
 }
@@ -140,11 +146,23 @@ func send(cur realm, to address, amount int64) {
 }
 
 func mustQuest(id string) Quest {
-	quest, ok := quests[id]
-	if !ok {
+	v := quests.Get(id)
+	if v == nil {
 		panic("unknown quest")
 	}
-	return quest
+	return v.(Quest)
+}
+
+// settleQuest moves a quest from the open list to the recent-finished ring.
+func settleQuest(id string) {
+	for i, open := range openQuests {
+		if open == id {
+			openQuests = append(openQuests[:i], openQuests[i+1:]...)
+			break
+		}
+	}
+	doneRing[doneNext] = id
+	doneNext = (doneNext + 1) % doneKeep
 }
 
 func canCompleteQuest(status string, deadline time.Time, now time.Time) bool {
@@ -161,10 +179,10 @@ func GetQuest(id string) Quest {
 
 // LatestQuestID returns the most recently posted quest ID ("" if none).
 func LatestQuestID() string {
-	if len(questOrder) == 0 {
+	if nextQuest <= 1 {
 		return ""
 	}
-	return questOrder[len(questOrder)-1]
+	return strconv.Itoa(nextQuest - 1)
 }
 
 func Render(path string) string {
@@ -178,23 +196,29 @@ func Render(path string) string {
 
 	open := ""
 	done := ""
-	shownDone := 0
-	for i := len(questOrder) - 1; i >= 0; i-- {
-		q := quests[questOrder[i]]
-		if q.Status == "Open" {
+	for i := len(openQuests) - 1; i >= 0; i-- {
+		q := mustQuest(openQuests[i])
+		{
 			action := bellhelper.MarkdownLink("Complete", bellhelper.CallLink(selfPath, "Complete", 0, "questID", q.ID))
 			if !now.Before(q.Deadline) {
 				action = "waiting for a keeper"
 			}
 			open += "| " + q.ID + " | " + escape(q.Title) + " | " + bellhelper.GNOT(q.Reward) + " | " +
 				bellhelper.Countdown(q.Deadline, now) + " | " + action + " |\n"
-		} else if shownDone < 10 {
+		}
+	}
+	for i := 1; i <= doneKeep; i++ {
+		id := doneRing[(doneNext-i+doneKeep)%doneKeep]
+		if id == "" {
+			break
+		}
+		q := mustQuest(id)
+		{
 			who := "refunded to poster"
 			if q.Status == "Completed" {
 				who = "`" + bellhelper.ShortAddress(q.Completer) + "`"
 			}
 			done += "| " + q.ID + " | " + escape(q.Title) + " | " + bellhelper.GNOT(q.Reward) + " | " + q.Status + " | " + who + " |\n"
-			shownDone++
 		}
 	}
 	out += "## Open quests\n\n"

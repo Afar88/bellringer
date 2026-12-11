@@ -1,34 +1,45 @@
-package bellringer_v3
+package bellringer_v4
 
 import (
 	"chain"
 	"chain/banker"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"gno.land/p/nt/avl/v0"
 	"gno.land/p/nt/testutils/v0"
 	"gno.land/p/nt/uassert/v0"
 )
 
-var bellAddr = chain.PackageAddress("gno.land/r/demo/bellringer_v3")
+var bellAddr = chain.PackageAddress("gno.land/r/demo/bellringer_v4")
 
 // resetState clears realm globals. The test runner resets TestBanker balances
 // between test functions but keeps realm globals, which cannot happen on chain.
 func resetState() {
-	bells = map[string]Bell{}
+	bells = avl.NewTree()
 	openIDs = nil
+	settledRing = [SettledKeep]string{}
+	settledNext = 0
 	reservedTips = 0
-	credits = map[string]int64{}
-	creditOrder = nil
+	credits = avl.NewTree()
 	totalCredit = 0
 	totalRings = 0
 	totalPaid = 0
-	history = nil
+	history = [historyLimit]Event{}
+	historyNext = 0
+	historyCount = 0
 	keepers = nil
-	keeperIndex = map[string]int{}
+	keeperIndex = avl.NewTree()
+	otherKeepers = KeeperStats{}
 	graceSeconds = DefaultGraceSeconds
+	lastBalance = 0
+	realStats = Stats{}
+	teamStats = Stats{}
+	callers = avl.NewTree()
+	realmsSeen = avl.NewTree()
 }
 
 func ugnot(n int64) chain.Coins {
@@ -132,7 +143,7 @@ func TestValidators(_ realm, t *testing.T) {
 	if !validLabel("Last orders! Round 3 (demo)") || validLabel("") || validLabel("a|b") || validLabel("[x](evil)") || validLabel("two\nlines") {
 		t.Fatal("label validation")
 	}
-	if !validTarget("gno.land/r/g1abc/lastorders_v4") || validTarget("gno.land/p/demo/x") || validTarget("gno.land/r/x y") || validTarget("gno.land/r/a|b") {
+	if !validTarget("gno.land/r/g1abc/lastorders_v5") || validTarget("gno.land/p/demo/x") || validTarget("gno.land/r/x y") || validTarget("gno.land/r/a|b") {
 		t.Fatal("target validation")
 	}
 	if !validAction("Close") || validAction("close") || validAction("Close()") || validAction("") {
@@ -474,5 +485,155 @@ func TestRenderDashboard(cur realm, t *testing.T) {
 	}
 	if !strings.Contains(Render("bell/999"), "Bell not found") {
 		t.Fatal("unknown bell page")
+	}
+}
+
+func TestStrayGNOTCannotFundADirectBell(cur realm, t *testing.T) {
+	resetState()
+	patron := testutils.TestAddress("stray2-patron")
+	freeloader := testutils.TestAddress("stray2-freeloader")
+	// 20000ugnot arrive outside any Bell Tower call, then an honest TopUp
+	// runs, so the stray GNOT is part of the last known balance.
+	testing.IssueCoins(bellAddr, ugnot(20000))
+	asUser(patron, 5000)
+	testing.SetRealm(testing.NewUserRealm(patron))
+	TopUp(cross(cur), "gno.land/r/demo/somerealm")
+	// The freeloader claims to attach a 5000ugnot tip that never reaches
+	// the tower (OriginSend says 5000, the balance did not move). This is
+	// the check Schedule, ScheduleIn and TopUp run before booking anything.
+	testing.SetOriginCaller(freeloader)
+	testing.SetOriginSend(ugnot(5000))
+	uassert.PanicsContains(t, cur, "did not arrive", func() {
+		receive(cur, 5000)
+	})
+	_, reserved, credit, unclaimed := Ledger()
+	if reserved != 0 || credit != 5000 || unclaimed != 20000 {
+		t.Fatalf("stray GNOT must stay unclaimed: reserved=%d credit=%d unclaimed=%d", reserved, credit, unclaimed)
+	}
+}
+
+func TestMinimumTip(cur realm, t *testing.T) {
+	resetState()
+	user := testutils.TestAddress("min-tip-user")
+	path := "gno.land/r/demo/mintip"
+	asUser(user, 5000)
+	testing.SetRealm(testing.NewUserRealm(user))
+	TopUp(cross(cur), path)
+	asRealm(path, user)
+	testing.SetRealm(testing.NewCodeRealm(path))
+	uassert.AbortsContains(t, cur, "at least 1000ugnot", func() {
+		testing.SetRealm(testing.NewCodeRealm(path))
+		ScheduleFromRealm(cross(cur), nil, "too small", time.Now().Add(time.Minute), "Act", "", 999)
+	})
+}
+
+// TestStateStaysFlatAfterManyRings rings a repeating bell 150 times and 120
+// one-shot bells, then checks that every structure a ring touches is
+// bounded: settled bells are pruned, history is a fixed ring buffer and the
+// open queue only holds waiting bells. Gas per ring depends on these sizes,
+// so it stays flat instead of creeping up with every ring.
+func TestStateStaysFlatAfterManyRings(cur realm, t *testing.T) {
+	resetState()
+	patron := testutils.TestAddress("flat-patron")
+	signer := testutils.TestAddress("flat-signer")
+	keeper := testutils.TestAddress("flat-keeper")
+	tavern := "gno.land/r/demo/flattavern"
+	quests := "gno.land/r/demo/flatquests"
+	tip := int64(1000)
+	repeats := 150
+	oneShots := 120
+
+	asUser(patron, int64(repeats)*tip)
+	testing.SetRealm(testing.NewUserRealm(patron))
+	TopUp(cross(cur), tavern)
+	asUser(patron, int64(oneShots)*tip)
+	testing.SetRealm(testing.NewUserRealm(patron))
+	TopUp(cross(cur), quests)
+
+	asRealm(tavern, signer)
+	testing.SetRealm(testing.NewCodeRealm(tavern))
+	repeating := ScheduleRepeatingFromRealm(cross(cur), nil, "flat tavern", time.Now().Add(time.Minute), 60, "Close", "", tip)
+
+	sizeAfterFirst := -1
+	for i := 0; i < repeats; i++ {
+		// One fresh one-shot bell per minute while budget lasts.
+		if i < oneShots {
+			asRealm(quests, signer)
+			testing.SetRealm(testing.NewCodeRealm(quests))
+			ScheduleFromRealm(cross(cur), nil, "flat quest", time.Now().Add(30*time.Second), "Expire", strconv.Itoa(i), tip)
+		}
+		os.Sleep(61 * time.Second)
+		for _, due := range DueBells(100) {
+			asRealm(due.Target, keeper)
+			testing.SetRealm(testing.NewCodeRealm(due.Target))
+			Ring(cross(cur), due.ID)
+		}
+		if i == 0 {
+			sizeAfterFirst = bells.Size()
+		}
+		if len(openIDs) > 2 {
+			t.Fatalf("open queue must only hold waiting bells, got %d at ring %d", len(openIDs), i)
+		}
+		if bells.Size() > SettledKeep+2 {
+			t.Fatalf("stored bells must stay bounded, got %d at ring %d", bells.Size(), i)
+		}
+	}
+	if sizeAfterFirst < 1 {
+		t.Fatal("expected bells after the first ring")
+	}
+	if totalRings != repeats+oneShots {
+		t.Fatalf("rings: got %d want %d", totalRings, repeats+oneShots)
+	}
+	if historyCount != historyLimit || len(recentEvents(1000)) != historyLimit {
+		t.Fatalf("history must be capped at %d, got %d", historyLimit, historyCount)
+	}
+	if bells.Size() > SettledKeep+1 {
+		t.Fatalf("settled bells must be pruned to %d, have %d", SettledKeep, bells.Size())
+	}
+	if len(keepers) != 1 || keepers[0].Rings != repeats+oneShots {
+		t.Fatal("one keeper row must hold every ring")
+	}
+	// The repeating bell is still queryable; the oldest one-shot was pruned.
+	if GetBell(repeating).Rings != repeats {
+		t.Fatalf("repeating bell rings: %d", GetBell(repeating).Rings)
+	}
+	if _, ok := lookupBell("2"); ok {
+		t.Fatal("the oldest settled one-shot bell must have been pruned")
+	}
+	real, _, distinctCallers, distinctRealms := UsageStats()
+	if real.Rings != repeats+oneShots || real.OnTime != real.Rings || distinctCallers != 1 || distinctRealms != 2 {
+		t.Fatalf("stats: %+v callers=%d realms=%d", real, distinctCallers, distinctRealms)
+	}
+	assertBooks(t)
+}
+
+func TestTeamBellsAreCountedApart(cur realm, t *testing.T) {
+	resetState()
+	team := testutils.TestAddress("team-deployer")
+	admin = team
+	user := testutils.TestAddress("real-user")
+	asUser(team, 5000)
+	testing.SetRealm(testing.NewUserRealm(team))
+	teamID := ScheduleIn(cross(cur), "team test", 60, "gno.land/r/demo/target", "Act", "")
+	asUser(user, 5000)
+	testing.SetRealm(testing.NewUserRealm(user))
+	userID := ScheduleIn(cross(cur), "real bell", 60, "gno.land/r/demo/target", "Act", "")
+	if !GetBell(teamID).Team || GetBell(userID).Team {
+		t.Fatal("only the deployer's bells are team tests")
+	}
+	os.Sleep(4 * time.Minute)
+	asRealm("gno.land/r/demo/target", user)
+	testing.SetRealm(testing.NewCodeRealm("gno.land/r/demo/target"))
+	Ring(cross(cur), userID)
+	real, teamStats, callersN, _ := UsageStats()
+	if real.Bells != 1 || real.Rings != 1 || teamStats.Bells != 1 || callersN != 1 {
+		t.Fatalf("real=%+v team=%+v callers=%d", real, teamStats, callersN)
+	}
+	if real.OnTime != 0 || real.DelaySecs < 120 {
+		t.Fatalf("a ring 2 minutes late is not on time: %+v", real)
+	}
+	out := Render("")
+	if !strings.Contains(out, "Team tests") || !strings.Contains(out, "(team test)") {
+		t.Fatal("dashboard must label team tests")
 	}
 }

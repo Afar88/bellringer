@@ -4,6 +4,16 @@ on:
   schedule:
     - cron: '*/5 * * * *'
   workflow_dispatch:
+    inputs:
+      network:
+        description: "Which keeper(s) to run: both, testnet (Onyx) or mainnet (gnoland-1)"
+        required: false
+        default: both
+        type: choice
+        options:
+          - both
+          - testnet
+          - mainnet
 
 permissions:
   contents: read
@@ -14,29 +24,69 @@ concurrency:
 
 jobs:
   ring-due-bells:
+    name: Ring due bells (${{ matrix.network }})
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - network: testnet
+            chain_id: onyx-1
+            rpc: https://rpc.onyx.testnets.gno.land:443
+            min_balance: ""
+          # Mainnet keeper: same code, real bells, simulated gas, and it
+          # refuses to send while the wallet holds less than 10 GNOT.
+          - network: mainnet
+            chain_id: gnoland-1
+            rpc: https://rpc.gno.land:443
+            min_balance: "10000000"
     env:
       KEEPER_MNEMONIC: ${{ secrets.KEEPER_MNEMONIC || secrets.GNO_MNEMONIC }}
       KEEPER_MODE: once
       # Pinned to the current Bell Tower; scripts/configure-namespace.sh rewrites
       # it for another deployer. The old BELLRINGER_PATH repository variable is
-      # no longer read (the keeper rejects every path except bellringer_v3).
-      BELLRINGER_PATH: gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v3
-      GNOLAND_CHAIN_ID: onyx-1
-      GNOLAND_RPC: https://rpc.onyx.testnets.gno.land:443
+      # no longer read (the keeper rejects every path except bellringer_v4).
+      BELLRINGER_PATH: gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v4
+      GNOLAND_CHAIN_ID: ${{ matrix.chain_id }}
+      GNOLAND_RPC: ${{ matrix.rpc }}
+      KEEPER_MIN_BALANCE_UGNOT: ${{ matrix.min_balance }}
+      WANTED: ${{ inputs.network || 'both' }}
     steps:
+      - name: Check this network is selected and its Bell Tower is live
+        id: gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$WANTED" != "both" && "$WANTED" != "${{ matrix.network }}" ]]; then
+            echo "Skipping ${{ matrix.network }} (this run asked for $WANTED)."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          url="${GNOLAND_RPC%/}/abci_query?path=%22vm/qpkgmeta_json%22&data=0x$(printf '%s' "$BELLRINGER_PATH" | od -An -tx1 | tr -d ' \n')"
+          data="$(curl -fsS --max-time 20 "$url" | python3 -c 'import sys,json,base64; d=json.load(sys.stdin)["result"]["response"]["ResponseBase"]["Data"]; print(base64.b64decode(d).decode() if d else "")' 2>/dev/null || true)"
+          if [[ "$data" == *'"status":"live"'* ]]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::$BELLRINGER_PATH is not live on $GNOLAND_CHAIN_ID yet; nothing to ring."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/checkout@v4
+        if: steps.gate.outputs.run == 'true'
       - uses: actions/setup-go@v5
+        if: steps.gate.outputs.run == 'true'
         with:
           go-version: '1.23.x'
       - name: Cache Gno v1.8.0 toolchain
+        if: steps.gate.outputs.run == 'true'
         uses: actions/cache@v4
         with:
           path: ~/.gno/bin
           key: gno-v1.8.0-${{ runner.os }}-${{ runner.arch }}
 
       - name: Install Gno v1.8.0
+        if: steps.gate.outputs.run == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -103,6 +153,7 @@ jobs:
           printf 'Using Gno toolchain: %s\n' "$("$GNOKEY" version 2>&1)"
 
       - name: Normalize and mask keeper mnemonic
+        if: steps.gate.outputs.run == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -120,4 +171,5 @@ jobs:
           printf 'KEEPER_MNEMONIC=%s\n' "$KEEPER_MNEMONIC" >> "$GITHUB_ENV"
 
       - name: Ring due bells
+        if: steps.gate.outputs.run == 'true'
         run: cd keeper && go run .
