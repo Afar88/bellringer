@@ -6,23 +6,38 @@ The hero demo is **The Last Orders Tavern**: the Bell Tower rings "last orders" 
 
 ## How to test in 2 minutes
 
-**Live on Onyx testnet (chain ID `onyx-1`):**
+**Live on Gno.land mainnet (chain ID `gnoland-1`):**
 
-- 🍺 Last Orders Tavern: https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v4
-- 🔔 Bell Tower dashboard: https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v3
-- 🗺️ Quest Timer: https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v4
-- 📦 bellhelper package: https://onyx.testnets.gno.land/p/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellhelper
+- 🍺 Last Orders Tavern: https://gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v5
+- 🔔 Bell Tower dashboard (live usage stats): https://gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v4
+- 🗺️ Quest Timer: https://gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v5
+- 📦 bellhelper package: https://gno.land/p/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellhelper
+
+Mainnet realm paths:
+
+~~~
+gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v4
+gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v5
+gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v5
+gno.land/p/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellhelper
+~~~
+
+> **Mainnet status:** all four packages were submitted on 2026-12-11 from the same deployer key as testnet ([Deploy run](https://github.com/Afar88/bellringer/actions/runs/48836145584)). Gno.land mainnet runs with `code_submission_policy = inert`, so each package goes live when a Gno.land package approver enables it. If a mainnet link still shows the package as pending, use the testnet links below: the code is identical and live.
+
+**Also on Onyx testnet (chain ID `onyx-1`), same paths:** [Tavern](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v5) · [Bell Tower](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v4) · [Quest Timer](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v5) · [bellhelper](https://onyx.testnets.gno.land/p/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellhelper)
+
+**Add a bell to your own realm in ~5 lines:** [docs/ADD_A_BELL.md](./docs/ADD_A_BELL.md)
 
 **Option A: in your browser with Adena (about 2 minutes)**
 
-1. Install the [Adena](https://www.adena.app/) wallet, add the Onyx network (chain ID `onyx-1`, RPC `https://rpc.onyx.testnets.gno.land:443`) and get free test GNOT from the [faucet](https://faucet.gno.land).
+1. Install the [Adena](https://www.adena.app/) wallet. On mainnet you need a little GNOT; to test for free, add the Onyx network (chain ID `onyx-1`, RPC `https://rpc.onyx.testnets.gno.land:443`), get test GNOT from the [faucet](https://faucet.gno.land) and use the testnet links.
 2. Open the **Tavern** link above.
    - If a round is open, tap **🍺 Buy a ticket**. gnoweb opens the call pre-filled with 0.01 GNOT; connect Adena and sign.
    - If the bar is closed, tap **🍻 Open the bar** (attaches 0.015 GNOT, which prepays three rounds), then buy a ticket.
 3. Watch the countdown. When it reaches zero the bell is due: a keeper rings it, or tap **Ring the bell yourself** and earn the 0.005 GNOT tip.
 4. Refresh. The round is settled (the pot went to a ticket holder), the next round is open, and the **Bell Tower** shows the ring in *Recently rung* and the keeper on the **leaderboard**.
 
-**Option B: one click, no wallet.** Open **Actions → Demo → Run workflow**. In about 5 minutes it opens the tavern with two prepaid rounds, buys tickets, posts a quest whose bell carries an argument, runs the keeper twice, and checks on chain that the repeating bell rang twice, then finished and closed the bar, and that the quest bell rang `Expire("<questID>")`. Every transaction hash is printed in the run summary.
+**Option B: one click, no wallet.** Open **Actions → Demo → Run workflow** (pick `testnet` or `mainnet`; mainnet bells come from the team wallet and are labelled *Team tests*). In about 5 minutes it opens the tavern with two prepaid rounds, buys tickets, posts a quest whose bell carries an argument, runs the keeper twice, and checks on chain that the repeating bell rang twice, then finished and closed the bar, and that the quest bell rang `Expire("<questID>")`. Every transaction hash is printed in the run summary.
 
 🎬 **Demo video (1:36):** https://youtu.be/npQvLYLsKVA
 
@@ -59,7 +74,7 @@ flowchart LR
 import (
 	"chain/banker"
 	"gno.land/p/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellhelper"
-	bellringer "gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v3"
+	bellringer "gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v4"
 )
 
 var bellID string
@@ -89,8 +104,9 @@ Keepers are open: anyone can ring a due bell, and the first successful ring take
 
 ~~~sh
 export KEEPER_MNEMONIC='your keeper wallet mnemonic'   # pays gas, receives tips
-export BELLRINGER_PATH='gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v3'
-export GNOLAND_RPC='https://rpc.onyx.testnets.gno.land:443' GNOLAND_CHAIN_ID='onyx-1'
+export BELLRINGER_PATH='gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v4'
+export GNOLAND_RPC='https://rpc.onyx.testnets.gno.land:443' GNOLAND_CHAIN_ID='onyx-1'   # mainnet: https://rpc.gno.land:443 / gnoland-1
+export KEEPER_MIN_BALANCE_UGNOT=10000000                # optional: refuse to send below 10 GNOT
 cd keeper && go run .                                   # always-on, polls every 2s
 KEEPER_MODE=once go run .                               # a single poll
 KEEPER_MODE=once KEEPER_STRICT=1 go run .               # a single poll that fails if the RPC is down
@@ -102,27 +118,54 @@ Or with Docker: `docker build -t bellringer-keeper . && docker run -e KEEPER_MNE
 - Gas is automatic: the keeper simulates each ring first. If the simulation runs out of gas it retries with 4x more until it gets a recommendation, then sends the ring with that amount plus 30%. The only limit is the chain's own block gas limit (3 billion on Onyx), read from the RPC at startup. Set `KEEPER_MAX_GAS` only if you want a lower spending limit; a bell over the limit is skipped with a yellow warning instead of failing the run. Keep a little GNOT in the keeper wallet, since heavier rings cost more. (Fixed 2026-12-06: the keeper had a fixed 20M cap, and the tavern's repeating bell grew to 20.78M.)
 - **RPC outages are not failures.** Every call to the Onyx RPC (reading the queue, simulating, broadcasting) is retried on timeouts, connection errors and HTTP 502/503/504, up to 3 tries with 2s and 5s pauses, so a bad minute costs under a minute. If the chain is still unreachable, a once-mode run prints the yellow warning `Onyx RPC unreachable, skipping this tick` and exits 0, because the next minute's run polls again. Set `KEEPER_STRICT=1` to fail the run on an outage instead (the Demo workflow does). A broadcast that timed out or got a 504 is never resent, since it may have landed; the next poll re-reads the queue and only rings bells that are still due. Real errors (a bad mnemonic, a realm panic, a transaction rejected for a logic reason) are not retried and still fail the run. (Added 2026-12-08, after the Onyx RPC timed out and returned 504s for about 13 minutes and failed ten keeper runs in a row.)
 - Each queue row is `id|target|Action` or `id|target|Action|arg`. Every field is checked against a strict pattern before use, commands run as argument arrays (never a shell), and the argument can never be read as a flag.
-- The keeper accepts only the current Bell Tower path (`bellringer_v3`).
+- The keeper accepts only the current Bell Tower path (`bellringer_v4`).
+- **Wallet floor:** with `KEEPER_MIN_BALANCE_UGNOT` set, the keeper checks its wallet before sending and refuses to send anything while the balance is below the floor (a yellow warning, not a failure). The mainnet keeper uses 10 GNOT.
 - The mnemonic is read from the environment and fed to `gnokey` on stdin. It is never logged or passed as an argument.
 - Rings run one after another, so the account sequence never races.
-- In this repository, `.github/workflows/keeper.yml` runs the keeper once per trigger: an external cron-job.org timer every minute, plus the workflow's own five-minute schedule as a backup. GitHub runs scheduled workflows from the default branch.
+- In this repository, `.github/workflows/keeper.yml` runs two keepers per trigger, one for Onyx and one for mainnet (with the 10 GNOT floor); each skips itself if its Bell Tower is not live. Triggers: an external cron-job.org timer every minute, plus the workflow's own five-minute schedule as a backup. GitHub runs scheduled workflows from the default branch.
 
 ## Security notes
 
 - **Who can ring:** only the bell's target realm can call `Ring`, only at or after the due time, and only while the bell is waiting. A one-shot bell pays once; a repeating bell pays once per slot.
 - **Who gets refunds:** cancellations and expiries refund the scheduling realm's package address, or the user who scheduled directly. `Expire` never pays its caller.
 - **Funding:** a bell is funded either by pulling exactly the tip through the caller's banker (Bellringer checks the banker is a real chain banker and that the balance rose by exactly the tip) or from that realm's own credit. The ledger always keeps `balance ≥ reserved tips + credit`.
-- **Stray GNOT:** GNOT sent to the Bell Tower outside these functions shows as *unclaimed* on the dashboard. No function can spend it, including any deployer function, so it cannot fund a free bell. The trade-off is that such a transfer stays locked; never send GNOT to the Bell Tower directly.
+- **Stray GNOT:** GNOT sent to the Bell Tower outside these functions shows as *unclaimed* on the dashboard. No function can spend it, including any deployer function. Since v4, `Schedule`, `ScheduleIn` and `TopUp` also check that the GNOT attached to the call actually arrived in that call (the balance must have risen by the tip since the end of the last Bell Tower call), so GNOT already sitting in the tower can never fund a free bell. The trade-off is that a stray transfer stays locked; never send GNOT to the Bell Tower directly.
+- **Flat gas:** bells and credit are stored in AVL trees, only the latest 100 settled bells are kept, the open queue is capped at 500, and history and past tavern rounds are fixed-size ring buffers, so a ring costs the same gas on day 1 and day 100. (v3 kept every bell in one map, and the tavern's repeating bell crept up to 20.78M gas.)
+- **Team tests:** bells created by the deployer wallet are flagged `Team` and shown apart on the dashboard; they are never counted as real usage.
 - **Banker type:** integrators should pass a `BankerTypeOriginSend` banker. It only covers this message's attached GNOT and cannot be kept. A `BankerTypeRealmSend` banker would also work, but it is a lasting spending grant over your realm, so don't hand one to code you don't trust.
 - **TopUp is a donation:** credit added with `TopUp` belongs to that realm. Only that realm can spend or withdraw it.
 - **Late keepers:** Bellringer cannot force a transaction into a block. If nobody rings, the bell can be expired and refunded after its grace window.
 - **Demo-only randomness:** the tavern picks winners from the block height, which is predictable. Do not use it for valuable prizes.
 - **Integrator responsibility:** Bellringer checks who calls and when, not whether your action is economically correct. Guard your own state in the action.
-- **Testnet:** Onyx may reset, and state and funds can disappear.
+- **Testnet:** Onyx may reset, and state and funds can disappear. Mainnet (`gnoland-1`) uses real GNOT.
 
 ## Deployed packages and proof
 
-All packages are under the deployer `g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e` on Onyx (`onyx-1`).
+All packages are under the deployer `g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e`, on both networks.
+
+### v4 on Gno.land mainnet (`gnoland-1`)
+
+Submitted by [Deploy run 48836145584](https://github.com/Afar88/bellringer/actions/runs/48836145584) on 2026-12-11, in dependency order (parked until a package approver enables them):
+
+| Package | Deploy transaction |
+|---|---|
+| [📦 `p/…/bellhelper`](https://gno.land/p/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellhelper) | `frMIIFL9dQ/6eO241nUq/iLrg/UAO01PFmTBRdXAjAI=` |
+| [🔔 `r/…/bellringer_v4`](https://gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v4) | `NycMfSym/Zo2lStXdXVoeRXcfefiDwsuIx3gAZk/Lwg=` |
+| [🍺 `r/…/lastorders_v5`](https://gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v5) | `+iWfBzH7XipOnV2a741IOdGWHWs0so0fr2f95j8OP2s=` |
+| [🗺️ `r/…/questtimer_v5`](https://gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v5) | `ncteJO+6FCG66kgsYY5R/yGGV4CrrmTng2CZlM7GJmo=` |
+
+### v4 on Onyx testnet (`onyx-1`)
+
+Deployed by [Deploy run 48834736652](https://github.com/Afar88/bellringer/actions/runs/48834736652) on 2026-12-11 and verified by [Demo run 48835359412](https://github.com/Afar88/bellringer/actions/runs/48835359412): the repeating tavern bell rang twice and finished, and the quest bell rang `Expire("1")`.
+
+| Package | Deploy transaction |
+|---|---|
+| [📦 `p/…/bellhelper`](https://onyx.testnets.gno.land/p/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellhelper) | unchanged since 2026-12-04 (see below) |
+| [🔔 `r/…/bellringer_v4` (Bell Tower)](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v4) | [`UvDPjTqPiDFCGrSEEhmBEPujt9POAm5JHd+aaIZAqpk=`](https://gnoscan.io/transactions/details?txhash=52F0CF8D3A8F8831421AB48412198110FBA3B7D3CE026E491DDF9A688640AA99&chainId=onyx-1) |
+| [🍺 `r/…/lastorders_v5` (Tavern)](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v5) | [`gkyLpSFvcIEFGHhX8K0FNvibDPgHe/VlOuwJ3adnxsk=`](https://gnoscan.io/transactions/details?txhash=824C8BA5216F708105187857F0AD0536F89B0CF8077BF5653AEC09DDA767C6C9&chainId=onyx-1) |
+| [🗺️ `r/…/questtimer_v5` (Quest Timer)](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v5) | [`4nLA0RZP3xkKk3VWEEmArjcH4cpZu4CIAWj2W7ckb2k=`](https://gnoscan.io/transactions/details?txhash=E272C0D1164FDF190A937556104980AE3707E1CA59BB80880168F65BB7246F69&chainId=onyx-1) |
+
+### Earlier versions (v3, Onyx)
 
 Deployed by [Deploy run](https://github.com/Afar88/bellringer/actions/runs/47388579743) on 2026-12-04, in dependency order:
 
@@ -152,11 +195,11 @@ See [DEMO_RESULTS.md](./DEMO_RESULTS.md) for the full record.
 ## Deploy your own
 
 1. Add your wallet's recovery phrase as the Actions secret `GNO_MNEMONIC`. The workflows mask it and pass it to `gnokey` on stdin.
-2. Run **Actions → Deploy Bellringer to Onyx** with `step=address` to see the wallet address and balance, then fund it at the [faucet](https://faucet.gno.land).
-3. Run it again with `step=deploy`. It rewrites the namespace to your address (`scripts/configure-namespace.sh`) and deploys `p/bellhelper`, `bellringer_v3`, `lastorders_v4` and `questtimer_v4` in that order, skipping any that are already live. Test files are left out of the on-chain packages; they run in CI. This repository's workflow refuses to deploy from any wallet except `g1lvrf…8g7e`. Change `EXPECTED_DEPLOYER` in a fork.
-4. The keeper workflow is pinned to this deployment's `bellringer_v3` path (the namespace script rewrites it for yours). It does not read a `BELLRINGER_PATH` repository variable.
+2. Run **Actions → Deploy Bellringer** (pick `network`: `testnet` or `mainnet`) with `step=address` to see the wallet address and balance, then fund it at the [faucet](https://faucet.gno.land).
+3. Run it again with `step=deploy`. It rewrites the namespace to your address (`scripts/configure-namespace.sh`) and deploys `p/bellhelper`, `bellringer_v4`, `lastorders_v5` and `questtimer_v5` in that order, skipping any that are already live. Test files are left out of the on-chain packages; they run in CI. This repository's workflow refuses to deploy from any wallet except `g1lvrf…8g7e`. Change `EXPECTED_DEPLOYER` in a fork.
+4. The keeper workflow is pinned to this deployment's `bellringer_v4` path (the namespace script rewrites it for yours). It does not read a `BELLRINGER_PATH` repository variable.
 
-Gno packages are immutable, so changes ship as new versioned paths.
+Gno packages are immutable, so changes ship as new versioned paths. Both Onyx and mainnet run with `code_submission_policy = inert`: a new package is parked until a package approver enables it, and the Deploy workflow reports such a package as awaiting approval. Each package's storage deposit (100ugnot per stored byte, taken from the deployer when the package is enabled) is capped at 20 GNOT.
 
 ## Development and tests
 
@@ -168,19 +211,21 @@ done
 (cd keeper && go test ./...)
 ~~~
 
-CI runs **25 Gno tests** (bellhelper 5, Bell Tower 13, Tavern 4, Quest Timer 2, hello_bell 1) and **39 Go keeper tests** (including the RPC-outage retry and skip path), plus `gno fmt`/`gno lint`, a Bash syntax check of the Demo workflow and a Docker build of the keeper. The Gno test VM is in-memory and mocked; the Demo workflow is the signed, on-chain walkthrough.
+CI runs **29 Gno tests** (bellhelper 5, Bell Tower 17, Tavern 4, Quest Timer 2, hello_bell 1; including a 270-ring flat-state test) and **43 Go keeper tests** (including the RPC-outage retry and skip path and the wallet floor), plus `gno fmt`/`gno lint`, a Bash syntax check of the Demo workflow and a Docker build of the keeper. The Gno test VM is in-memory and mocked; the Demo workflow is the signed, on-chain walkthrough.
 
 ## Repository layout
 
 - `packages/bellhelper`: pure helper package (attached-GNOT checks, argument validation, countdowns, GNOT formatting, gnoweb call links).
-- `realms/bellringer_v3`: the Bell Tower (scheduling, repeating bells, arguments, credit, expiry, ledger, dashboard).
-- `realms/lastorders_v4`: the Last Orders Tavern hero demo (repeating bell, rounds, tickets, one-tap links).
-- `realms/questtimer_v4`: many quests at once, each bell carrying its quest ID.
+- `realms/bellringer_v4`: the Bell Tower (scheduling, repeating bells, arguments, credit, expiry, ledger, dashboard).
+- `realms/lastorders_v5`: the Last Orders Tavern hero demo (repeating bell, rounds, tickets, one-tap links).
+- `realms/questtimer_v5`: many quests at once, each bell carrying its quest ID.
 - `examples/hello_bell`: the smallest integration, with its test.
 - `keeper`: Go keeper (once or always-on), plus `Dockerfile`.
 - `.github/workflows`: CI (Gno + Go tests), Deploy, Demo and the scheduled keeper.
+- `docs`: [ADD_A_BELL.md](./docs/ADD_A_BELL.md) (integration guide) and OUTREACH.md (a draft note for other teams).
 - `scripts`: namespace configuration and the Demo workflow's helpers.
 
 ## Network
 
-Onyx testnet: chain ID `onyx-1`, RPC `https://rpc.onyx.testnets.gno.land:443`, gnoweb https://onyx.testnets.gno.land, faucet https://faucet.gno.land. Testnets can be rotated, so check the current network before signing.
+- Mainnet: chain ID `gnoland-1`, RPC `https://rpc.gno.land:443`, gnoweb https://gno.land.
+- Onyx testnet: chain ID `onyx-1`, RPC `https://rpc.onyx.testnets.gno.land:443`, gnoweb https://onyx.testnets.gno.land, faucet https://faucet.gno.land. Testnets can be rotated, so check the current network before signing.
