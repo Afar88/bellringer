@@ -168,11 +168,28 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Onyx RPC can be slow or time out. Retry each lookup up to 5 times with
+          # backoff (5s, 10s, 20s, 40s); only an empty answer (timeout / RPC error)
+          # is retried. A real non-live status fails at once.
+          delays=(5 10 20 40)
           for path in "$BELLHELPER_PATH" "$BELLRINGER_PATH" "$LASTORDERS_PATH" "$QUESTTIMER_PATH"; do
-            response="$("$GNOKEY" query vm/qpkgmeta_json --data "$path" -remote "$GNOLAND_RPC" 2>/dev/null || true)"
-            status="$(printf '%s\n' "$response" | sed -nE 's/.*"status"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' | head -n 1)"
+            status=""
+            for attempt in 1 2 3 4 5; do
+              response="$(timeout 60 "$GNOKEY" query vm/qpkgmeta_json --data "$path" -remote "$GNOLAND_RPC" 2>/dev/null || true)"
+              status="$(printf '%s\n' "$response" | sed -nE 's/.*"status"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' | head -n 1 || true)"
+              [[ -n "$status" ]] && break
+              if [[ "$attempt" -lt 5 ]]; then
+                delay="${delays[$((attempt - 1))]}"
+                echo "::warning::No answer from $GNOLAND_RPC for $path (attempt $attempt/5); retrying in ${delay}s."
+                sleep "$delay"
+              fi
+            done
+            if [[ -z "$status" ]]; then
+              echo "::error::Could not reach $GNOLAND_RPC to check $path after 5 attempts (RPC timeout). Re-run the Demo later."
+              exit 1
+            fi
             if [[ "$status" != "live" ]]; then
-              echo "::error::Required package $path is not live (status: ${status:-unknown}). Run Deploy Bellringer with step=deploy on this network first."
+              echo "::error::Required package $path is not live (status: $status). Run Deploy Bellringer with step=deploy on this network first."
               exit 1
             fi
             printf 'Verified live package: %s\n' "$path"
