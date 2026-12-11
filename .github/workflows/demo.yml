@@ -159,7 +159,7 @@ jobs:
 
           printf 'Demo signer: %s\n' "$ADDRESS"
           echo "The recovered signer matches the deployed realms on $GNOLAND_CHAIN_ID."
-          BALANCE="$("$GNOKEY" query "bank/balances/$ADDRESS" -remote "$GNOLAND_RPC" 2>/dev/null | sed -nE 's/^data: "?([^"]*)"?$/\1/p' | head -n 1)"
+          BALANCE="$( { "$GNOKEY" query "bank/balances/$ADDRESS" -remote "$GNOLAND_RPC" 2>/dev/null || true; } | sed -nE 's/^data: "?([^"]*)"?$/\1/p' | head -n 1 || true)"
           printf 'DEMO_START_BALANCE=%s\n' "${BALANCE:-unknown}" >> "$GITHUB_ENV"
           printf 'Starting balance: %s\n' "${BALANCE:-unknown}"
 
@@ -263,7 +263,7 @@ jobs:
             exit 1
           fi
           {
-            END_BALANCE="$("$GNOKEY" query "bank/balances/$DEMO_ADDRESS" -remote "$GNOLAND_RPC" 2>/dev/null | sed -nE 's/^data: "?([^"]*)"?$/\1/p' | head -n 1)"
+            END_BALANCE="$( { "$GNOKEY" query "bank/balances/$DEMO_ADDRESS" -remote "$GNOLAND_RPC" 2>/dev/null || true; } | sed -nE 's/^data: "?([^"]*)"?$/\1/p' | head -n 1 || true)"
             echo "### Verified on $GNOLAND_CHAIN_ID"
             echo "- Wallet balance: $DEMO_START_BALANCE before, ${END_BALANCE:-unknown} after"
             echo "- Repeating tavern bell #$TAVERN_BELL_ID: rung **2** times, then **Finished** (credit spent); bar **Closed**"
