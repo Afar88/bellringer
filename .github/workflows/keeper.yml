@@ -64,7 +64,10 @@ jobs:
             exit 0
           fi
           url="${GNOLAND_RPC%/}/abci_query?path=%22vm/qpkgmeta_json%22&data=0x$(printf '%s' "$BELLRINGER_PATH" | od -An -tx1 | tr -d ' \n')"
-          data="$(curl -fsS --max-time 20 "$url" | python3 -c 'import sys,json,base64; d=json.load(sys.stdin)["result"]["response"]["ResponseBase"]["Data"]; print(base64.b64decode(d).decode() if d else "")' 2>/dev/null || true)"
+          meta_file="$(mktemp)"
+          curl -fsS --max-time 20 "$url" -o "$meta_file" || true
+          data="$(jq -r '.result.response.ResponseBase.Data // empty' "$meta_file" 2>/dev/null | base64 -d 2>/dev/null || true)"
+          rm -f "$meta_file"
           if [[ "$data" == *'"status":"live"'* ]]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
