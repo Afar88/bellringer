@@ -2,6 +2,8 @@
 
 ## Status
 
+**Latest (v4): [Demo run #18](https://github.com/Afar88/bellringer/actions/runs/48856401841) on Onyx (`onyx-1`), 2026-12-11, commit `6526b18`:** the repeating tavern bell #5 rang twice, then finished and closed the bar; quest 3's bell #6 rang `Expire("3")`. Transactions are in the README's *Deployed packages and proof* section. The v3 record below is kept for history.
+
 **Verified successful: [Demo run #10](https://github.com/Afar88/bellringer/actions/runs/47390186928) on Onyx (`onyx-1`), 2026-12-04, commit `0653b44`.**
 
 The Demo workflow recovered the demo wallet, checked that the four packages were live, and then:

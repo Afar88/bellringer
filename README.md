@@ -6,14 +6,16 @@ The hero demo is **The Last Orders Tavern**: the Bell Tower rings "last orders" 
 
 ## How to test in 2 minutes
 
-**Live on Gno.land mainnet (chain ID `gnoland-1`):**
+**Live now on Onyx testnet (chain ID `onyx-1`):**
 
-- 🍺 Last Orders Tavern: https://gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v5
-- 🔔 Bell Tower dashboard (live usage stats): https://gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v4
-- 🗺️ Quest Timer: https://gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v5
-- 📦 bellhelper package: https://gno.land/p/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellhelper
+- 🍺 Last Orders Tavern: https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v5
+- 🔔 Bell Tower dashboard (live usage stats): https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v4
+- 🗺️ Quest Timer: https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v5
+- 📦 bellhelper package: https://onyx.testnets.gno.land/p/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellhelper
 
-Mainnet realm paths:
+> **Mainnet (`gnoland-1`) status:** the same four packages were submitted on 2026-12-11 from the same deployer key ([Deploy run](https://github.com/Afar88/bellringer/actions/runs/48836145584)). Gno.land mainnet runs with `code_submission_policy = inert`, so each package goes live when a Gno.land package approver enables it. As of 2026-12-12, `bellhelper` is live on mainnet and the three realms are still waiting for approval, so use the testnet links above. Mainnet paths, once enabled: [Tavern](https://gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v5) · [Bell Tower](https://gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v4) · [Quest Timer](https://gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v5) · [bellhelper](https://gno.land/p/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellhelper)
+
+Realm paths (same on both networks):
 
 ~~~
 gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v4
@@ -22,9 +24,9 @@ gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v5
 gno.land/p/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellhelper
 ~~~
 
-> **Mainnet status:** all four packages were submitted on 2026-12-11 from the same deployer key as testnet ([Deploy run](https://github.com/Afar88/bellringer/actions/runs/48836145584)). Gno.land mainnet runs with `code_submission_policy = inert`, so each package goes live when a Gno.land package approver enables it. If a mainnet link still shows the package as pending, use the testnet links below: the code is identical and live.
+![Bell Tower on Onyx testnet: 9 rings, 100% on time, recent rings](docs/screenshots/bell-tower.jpg)
 
-**Also on Onyx testnet (chain ID `onyx-1`), same paths:** [Tavern](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v5) · [Bell Tower](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v4) · [Quest Timer](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v5) · [bellhelper](https://onyx.testnets.gno.land/p/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellhelper)
+![Quest Timer on Onyx testnet: three demo quests expired by their bells and refunded](docs/screenshots/quest-timer.jpg)
 
 **Add a bell to your own realm in ~5 lines:** [docs/ADD_A_BELL.md](./docs/ADD_A_BELL.md)
 
@@ -177,7 +179,19 @@ Deployed by [Deploy run](https://github.com/Afar88/bellringer/actions/runs/47388
 | [🗺️ `r/…/questtimer_v4` (Quest Timer)](https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v4) | [`E+hsl5wvvgq4glx3oMOqpHqePPYJLtMPqiNV+wgFNOQ=`](https://gnoscan.io/transactions/details?txhash=13E86C979C2FBE0AB8825C77A0C3AAA47A9E3CF6092ED30FAA2355FB080534E4&chainId=onyx-1) |
 
 
-**Latest end-to-end proof: [Demo run #10](https://github.com/Afar88/bellringer/actions/runs/47390186928)** (2026-12-04, commit `0653b44`). A **repeating bell rang twice**, then finished when its prepaid credit ran out, and a **bell with an argument** rang `Expire("2")`:
+**Latest end-to-end proof (v4): [Demo run #18](https://github.com/Afar88/bellringer/actions/runs/48856401841)** (2026-12-11, Onyx testnet, commit `6526b18`). A **repeating bell rang twice**, then finished when its prepaid credit ran out, and a **bell with an argument** rang `Expire("3")`:
+
+| Step | What happened | Transaction |
+|---|---|---|
+| Open the tavern | `OpenBar` with 2 prepaid rings; repeating bell **#5** every 60s | [`0IG6kEwClnxCyvZwOXjmiciGrhIHd9jMvByyLpGLzc0=`](https://gnoscan.io/transactions/details?txhash=D081BA904C02967C42CAF6703978E689C886AE120777D8CCBC1CB22E918BCDCD&chainId=onyx-1) |
+| Buy a round 1 ticket | `BuyTicket()` | [`os9lG4uN5c6qCk425RrWfY7kHM2q5sX8sn8u1wVAXd8=`](https://gnoscan.io/transactions/details?txhash=A2CF651B8B8DE5CEAA0A4E36E51AD67D8EE41CCDAAE6C5FCB27F2ED705405DDF&chainId=onyx-1) |
+| Post a quest | Quest **3**; bell **#6** carries argument `3` | [`OKrOaDD4Ct0VU+Gs4rBKEcSGIMacWjlKbV5ICzZ4/SM=`](https://gnoscan.io/transactions/details?txhash=38AACE6830F80ADD1553E1ACE2B04A11C48620C69C5A394A6D5E480B3678FD23&chainId=onyx-1) |
+| Keeper ring 1 (repeating bell) | Keeper calls `Close()`: bell #5 rung (1st), round 2 opened | [`a6M7ppanYJ576FMjF2Zt9TjcFn09Rx6UMFm1/CQRfxU=`](https://gnoscan.io/transactions/details?txhash=6BA33BA696A7609E7BE8532317666DF538DC167D3D471E943059B5FC24117F15&chainId=onyx-1) |
+| Keeper rings the argument bell | Keeper calls `Expire("3")`: bell #6 **Rung**, quest **Expired** | [`kBf0u2m4HSbZF691T6r3Uu6ugWu4OpYgJS8lWe4qQx4=`](https://gnoscan.io/transactions/details?txhash=9017F4BB69B81D26D917AF754FAAF752EEAE816BB83A9620252F2559EE2A431E&chainId=onyx-1) |
+| Buy a round 2 ticket | `BuyTicket()` | [`QgjpYzFTbDpUoB+ZSBbKre7aljS4dcy0AfWEwQUBOsY=`](https://gnoscan.io/transactions/details?txhash=4208E96331536C3A54A01F994816CAADEEDA9634B875CCB401F584C105013AC6&chainId=onyx-1) |
+| Keeper ring 2 (repeating bell) | Keeper calls `Close()`: bell #5 rung (2nd), credit spent so the bell is **Finished** and the bar **Closed** | [`CgdJQIxUjqs8wW2QKCG287sEyzyzdJlSv60RzlCOQm0=`](https://gnoscan.io/transactions/details?txhash=0A0749408C548EAB3CC16D902821B6F3BB04CB3CB3749952BFAD11CE508E426D&chainId=onyx-1) |
+
+**Earlier proof (v3): [Demo run #10](https://github.com/Afar88/bellringer/actions/runs/47390186928)** (2026-12-04, commit `0653b44`):
 
 | Step | What happened | Transaction |
 |---|---|---|
