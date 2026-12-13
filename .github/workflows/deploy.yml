@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       step:
-        description: "address: show deployment wallet and balance; deploy: deploy bellhelper, Bellringer v3 and the versioned demo realms"
+        description: "address: show deployment wallet and balance; deploy: deploy bellhelper, Bellringer v4 and the versioned demo realms"
         required: true
         type: choice
         options:
@@ -354,8 +354,8 @@ jobs:
           # Dependency order: every realm imports bellhelper, and the two demo
           # realms import Bellringer.
           deploy_package p bellhelper ./packages/bellhelper
-          deploy_package r bellringer_v3 ./realms/bellringer_v3
-          deploy_package r lastorders_v4 ./realms/lastorders_v4
-          deploy_package r questtimer_v4 ./realms/questtimer_v4
+          deploy_package r bellringer_v4 ./realms/bellringer_v4
+          deploy_package r lastorders_v5 ./realms/lastorders_v5
+          deploy_package r questtimer_v5 ./realms/questtimer_v5
 
-          printf '\nThe keeper workflow rings this Bell Tower: gno.land/r/%s/bellringer_v3\n' "$ADDRESS"
+          printf '\nThe keeper workflow rings this Bell Tower: gno.land/r/%s/bellringer_v4\n' "$ADDRESS"

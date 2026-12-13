@@ -23,13 +23,13 @@ const (
 	defaultRPC            = "https://rpc.onyx.testnets.gno.land:443"
 	defaultChainID        = "onyx-1"
 	defaultLimit          = 100
-	defaultBellringerPath = "gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v3"
+	defaultBellringerPath = "gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v4"
 )
 
 var (
 	targetPattern = regexp.MustCompile("^gno\\.land/r/[a-zA-Z0-9._/-]+$")
-	// Only the current Bell Tower (v3) is accepted; earlier versions are retired.
-	bellringerPathPattern = regexp.MustCompile(`/bellringer_v3$`)
+	// Only the current Bell Tower (v4) is accepted; earlier versions are retired.
+	bellringerPathPattern = regexp.MustCompile(`/bellringer_v4$`)
 	// argPattern mirrors bellhelper.ValidArg: 1-64 safe characters, never
 	// starting with a space or "-" so it can't be mistaken for a flag.
 	argPattern    = regexp.MustCompile(`^[A-Za-z0-9._:][A-Za-z0-9 ._:-]{0,63}$`)

@@ -1,4 +1,4 @@
-package bellringer_v3
+package bellringer_v4
 
 import (
 	"strconv"
@@ -32,6 +32,12 @@ func renderTower(now time.Time) string {
 	out += "**" + strconv.Itoa(len(openIDs)) + "** bells waiting · **" + strconv.Itoa(len(due)) + "** due now · **" +
 		strconv.Itoa(totalRings) + "** rings so far · **" + bellhelper.GNOT(totalPaid) + "** paid to keepers\n\n"
 	out += "Block time: " + clock(now) + "\n\n"
+
+	out += "## 📊 Live stats\n\n"
+	out += "| Who | Bells rung | On-time rate | Avg delay | Tips paid | Realms / callers |\n|---|---:|---:|---:|---:|---:|\n"
+	out += statsRow("Outside users", LiveStats()) + "\n"
+	out += statsRow("Team tests", TeamTestStats()) + "\n\n"
+	out += "_Team tests are our own demo and test bells — never counted as real users._\n\n"
 
 	out += "## 🛎️ Due now: ring these and earn the tip\n\n"
 	if len(due) == 0 {
@@ -157,6 +163,17 @@ func splitOpen(now time.Time) ([]Bell, []Bell) {
 		}
 	}
 	return due, upcoming
+}
+
+func statsRow(who string, s Stats) string {
+	rate := "—"
+	avg := "—"
+	if s.Rings > 0 {
+		rate = strconv.Itoa(s.OnTime*100/s.Rings) + "%"
+		avg = bellhelper.HumanDuration(time.Duration(s.AvgDelaySecs) * time.Second)
+	}
+	return "| " + who + " | " + strconv.Itoa(s.Rings) + " | " + rate + " | " + avg + " | " +
+		bellhelper.GNOT(s.TipsPaid) + " | " + strconv.Itoa(s.Callers) + " |"
 }
 
 func bellCell(bell Bell) string {

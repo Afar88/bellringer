@@ -1,13 +1,16 @@
-// Package bellringer_v3 is the Bell Tower: an on-chain alarm clock for
+// Package bellringer_v4 is the Bell Tower: an on-chain alarm clock for
 // Gno.land realms. A realm (or a user) schedules a bell with a GNOT tip;
 // when the bell is due, any keeper may call the target realm's action, the
 // action calls Ring, and Bellringer pays the tip to the keeper who signed
 // that transaction. Open keepers race for tips.
 //
-// v3 adds repeating bells, an optional bell argument, realm tip credit
-// (TopUp), pull-based payment from the scheduling realm, expiry refunds and
-// a live dashboard with a keeper leaderboard.
-package bellringer_v3
+// v4 keeps gas per ring flat: settled bells, the history log and the credit
+// index are all bounded, so a realm can ring thousands of times without the
+// stored state growing. v4 also closes the stray-GNOT gap: a pulled tip must
+// come from the GNOT attached to the current transaction, so coins already
+// sitting in any balance can never fund a bell. And it tracks live stats
+// (rings, on-time rate, delay, callers) with team/test bells kept separate.
+package bellringer_v4
 
 import (
 	"chain"
@@ -32,7 +35,12 @@ const (
 	MinGraceSeconds     int64 = 60
 	MaxGraceSeconds     int64 = 30 * 24 * 3600
 	MaxLabelLen               = 80
-	historyLimit              = 50
+	historyLimit              = 50 // global event log keeps the newest 50 entries
+	settledLimit              = 50 // settled bells kept after Waiting bells; older ones are pruned
+	maxCreditRealms           = 100 // realms tracked in the credit index; zero-credit paths are pruned
+	// OnTimeSeconds is how late a ring may be and still count as on time.
+	// Keepers poll about once a minute, so five minutes is generous.
+	OnTimeSeconds int64 = 300
 )
 
 // Bell statuses.
@@ -85,6 +93,7 @@ type KeeperStats struct {
 var (
 	bells        = map[string]Bell{}
 	openIDs      []string // Waiting bells, in creation order
+	settledOrder []string // settled bells kept for display, oldest first
 	nextID       = 1
 	reservedTips int64 // tips reserved for Waiting bells (one ring each)
 	credits      = map[string]int64{}
@@ -97,6 +106,21 @@ var (
 	keeperIndex  = map[string]int{}
 	graceSeconds = DefaultGraceSeconds
 	admin        address
+
+	// Outside-use ring stats (real users). Team/test bells never count here.
+	outRings   int
+	outOnTime  int
+	outDelay   int64 // total ring delay in seconds, for the average
+	outPaid    int64
+	outCallers = map[string]bool{}
+
+	// Team tests: bells scheduled by our own demo realms or the deployer,
+	// tracked separately and never counted as real users.
+	teamRings   int
+	teamOnTime  int
+	teamDelay   int64
+	teamPaid    int64
+	teamCallers = map[string]bool{}
 )
 
 func init() {
@@ -199,10 +223,17 @@ func fundTip(cur realm, pay banker.Banker, path string, tip int64) {
 }
 
 // pull moves exactly `amount` ugnot from `from` (the calling realm) into
-// Bellringer and verifies that it arrived.
+// Bellringer and verifies that it arrived. The amount must not exceed the
+// GNOT attached to the current transaction: this closes the gap where a
+// realm could pass a BankerTypeRealmSend banker and pay a tip out of stray
+// GNOT already sitting in its balance — coins no function should be able
+// to spend — to fund a free bell. Only freshly attached GNOT can pay.
 func pull(cur realm, pay banker.Banker, from address, amount int64) {
 	if !banker.IsCanonical(pay) {
 		panic("pay must be a chain banker created by the calling realm")
+	}
+	if amount > unsafe.OriginSend().AmountOf("ugnot") {
+		panic("tip must come from GNOT attached to this transaction")
 	}
 	before := ownBalance(cur)
 	pay.SendCoins(from, cur.Address(), chain.NewCoins(chain.NewCoin("ugnot", amount)))
@@ -296,6 +327,27 @@ func addCredit(path string, delta int64) {
 	}
 	credits[path] += delta
 	totalCredit += delta
+	pruneCredit()
+}
+
+// pruneCredit keeps the credit index bounded: once more than maxCreditRealms
+// realms are tracked, zero-credit entries are dropped oldest first.
+func pruneCredit() {
+	for len(creditOrder) > maxCreditRealms && credits[creditOrder[0]] <= 0 {
+		delete(credits, creditOrder[0])
+		creditOrder = creditOrder[1:]
+	}
+}
+
+// markSettled records a bell that left the Waiting state and prunes the
+// oldest settled bells past settledLimit so stored state stays flat no
+// matter how many bells are ever created.
+func markSettled(id string) {
+	settledOrder = append(settledOrder, id)
+	for len(settledOrder) > settledLimit {
+		delete(bells, settledOrder[0])
+		settledOrder = settledOrder[1:]
+	}
 }
 
 // CreditOf returns a realm's unspent tip credit in ugnot.
@@ -323,6 +375,11 @@ func Ring(cur realm, bellID string) {
 	recordKeeper(ringer, bell.Tip)
 	totalRings++
 	totalPaid += bell.Tip
+	delaySecs := int64(now.Sub(bell.DueAt) / time.Second)
+	if delaySecs < 0 {
+		delaySecs = 0
+	}
+	recordRing(bell, delaySecs)
 	bell.Rings++
 	bell.Ringer = ringer
 	bell.LastRungAt = now
@@ -337,12 +394,14 @@ func Ring(cur realm, bellID string) {
 			bell.Status = StatusFinished
 			bell.SettledAt = now
 			removeOpen(bell.ID)
+			markSettled(bell.ID)
 			logEvent(bell, StatusFinished, "", 0, now)
 		}
 	} else {
 		bell.Status = StatusRung
 		bell.SettledAt = now
 		removeOpen(bell.ID)
+		markSettled(bell.ID)
 	}
 	bells[bellID] = bell
 	chain.Emit("BellRung", "bellID", bellID, "ringer", ringer.String(), "tip", strconv.FormatInt(bell.Tip, 10), "rings", strconv.Itoa(bell.Rings))
@@ -401,6 +460,7 @@ func settleRefund(cur realm, bell Bell, status string) {
 	bell.SettledAt = now
 	bells[bell.ID] = bell
 	removeOpen(bell.ID)
+	markSettled(bell.ID)
 	logEvent(bell, status, to, bell.Tip, now)
 	chain.Emit("Bell"+status, "bellID", bell.ID, "refundTo", to.String(), "tip", strconv.FormatInt(bell.Tip, 10))
 }
@@ -532,6 +592,72 @@ func removeOpen(id string) {
 	}
 }
 
+// recordRing adds one ring to the live stats. Team/test bells (scheduled
+// by our demo realms or by the deployer directly) are counted separately
+// and never count as real users.
+func recordRing(bell Bell, delaySecs int64) {
+	key := bell.SchedulerPath
+	if key == "" {
+		key = bell.Owner.String()
+	}
+	if isTeamTest(bell) {
+		teamRings++
+		teamPaid += bell.Tip
+		teamDelay += delaySecs
+		teamCallers[key] = true
+		if delaySecs <= OnTimeSeconds {
+			teamOnTime++
+		}
+		return
+	}
+	outRings++
+	outPaid += bell.Tip
+	outDelay += delaySecs
+	outCallers[key] = true
+	if delaySecs <= OnTimeSeconds {
+		outOnTime++
+	}
+}
+
+// isTeamTest reports whether a bell belongs to our own demo/test use: any
+// bell scheduled by one of the bundled demo realms (any deployer
+// namespace), or scheduled directly by the Bell Tower deployer.
+func isTeamTest(bell Bell) bool {
+	if bell.SchedulerPath == "" {
+		return bell.Owner == admin
+	}
+	p := bell.SchedulerPath
+	return strings.Contains(p, "/lastorders") || strings.Contains(p, "/questtimer") ||
+		strings.Contains(p, "/hello_bell")
+}
+
+// Stats is one group of live ring stats.
+type Stats struct {
+	Rings        int
+	OnTime       int
+	AvgDelaySecs int64
+	TipsPaid     int64
+	Callers      int
+}
+
+// LiveStats returns ring stats for outside users only (team tests excluded).
+func LiveStats() Stats {
+	s := Stats{Rings: outRings, OnTime: outOnTime, TipsPaid: outPaid, Callers: len(outCallers)}
+	if outRings > 0 {
+		s.AvgDelaySecs = outDelay / int64(outRings)
+	}
+	return s
+}
+
+// TeamTestStats returns ring stats for our own demo/test bells.
+func TeamTestStats() Stats {
+	s := Stats{Rings: teamRings, OnTime: teamOnTime, TipsPaid: teamPaid, Callers: len(teamCallers)}
+	if teamRings > 0 {
+		s.AvgDelaySecs = teamDelay / int64(teamRings)
+	}
+	return s
+}
+
 func recordKeeper(keeper address, tip int64) {
 	key := keeper.String()
 	i, ok := keeperIndex[key]
@@ -630,4 +756,4 @@ func Ledger() (balance int64, reserved int64, credit int64, unclaimed int64) {
 	return balance, reservedTips, totalCredit, unclaimed
 }
 
-const selfPath = "gno.land/r/demo/bellringer_v3"
+const selfPath = "gno.land/r/demo/bellringer_v4"

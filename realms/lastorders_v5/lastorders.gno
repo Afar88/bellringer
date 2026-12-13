@@ -1,10 +1,10 @@
-// Package lastorders_v4 is the Last Orders Tavern, Bellringer's hero demo.
+// Package lastorders_v5 is the Last Orders Tavern, Bellringer's hero demo.
 // A landlord opens the bar with a few prepaid rings; the Bell Tower then
 // rings "last orders" on a repeating bell. Every ring closes the current
 // round, pays the round's pot to one ticket holder, and opens the next
 // round, until the prepaid credit runs out or the landlord calls last call.
 // Anyone can keep the bar open longer by topping up its tip credit.
-package lastorders_v4
+package lastorders_v5
 
 import (
 	"chain"
@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"gno.land/p/demo/bellhelper"
-	bellringer "gno.land/r/demo/bellringer_v3"
+	bellringer "gno.land/r/demo/bellringer_v4"
 )
 
 const (
@@ -27,7 +27,7 @@ const (
 	MaxRoundSeconds  int64 = 24 * 3600
 	MaxTicketsPerRnd       = 500
 	roundHistory           = 20
-	bellringerPath         = "gno.land/r/demo/bellringer_v3"
+	bellringerPath         = "gno.land/r/demo/bellringer_v4"
 )
 
 // Round is one round of tickets between two rings of the bell.

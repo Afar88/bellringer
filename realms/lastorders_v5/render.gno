@@ -1,4 +1,4 @@
-package lastorders_v4
+package lastorders_v5
 
 import (
 	"strconv"
@@ -6,10 +6,10 @@ import (
 	"time"
 
 	"gno.land/p/demo/bellhelper"
-	bellringer "gno.land/r/demo/bellringer_v3"
+	bellringer "gno.land/r/demo/bellringer_v4"
 )
 
-const selfPath = "gno.land/r/demo/lastorders_v4"
+const selfPath = "gno.land/r/demo/lastorders_v5"
 
 // Render is the tavern's front door.
 func Render(path string) string {

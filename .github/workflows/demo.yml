@@ -22,9 +22,9 @@ jobs:
       GNOKEY: /home/runner/.gno/bin/gnokey
       DEMO_ADDRESS: g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e
       BELLHELPER_PATH: gno.land/p/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellhelper
-      BELLRINGER_PATH: gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v3
-      LASTORDERS_PATH: gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v4
-      QUESTTIMER_PATH: gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v4
+      BELLRINGER_PATH: gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v4
+      LASTORDERS_PATH: gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v5
+      QUESTTIMER_PATH: gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v5
       DEMO_KEY_NAME: bellringer-demo
     steps:
       - uses: actions/checkout@v4
@@ -253,9 +253,9 @@ jobs:
             echo "- Quest $QUEST_ID bell #$QUEST_BELL_ID: **Rung** with argument \`$QUEST_ID\`; quest **Expired**, reward refunded"
             echo ""
             echo "### gnoweb links"
-            echo "- [Last Orders Tavern](https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/lastorders_v4)"
-            echo "- [Bell Tower](https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/bellringer_v3)"
-            echo "- [Quest Timer](https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/questtimer_v4)"
+            echo "- [Last Orders Tavern](https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/lastorders_v5)"
+            echo "- [Bell Tower](https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/bellringer_v4)"
+            echo "- [Quest Timer](https://onyx.testnets.gno.land/r/$DEMO_ADDRESS/questtimer_v5)"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Remove temporary keybase

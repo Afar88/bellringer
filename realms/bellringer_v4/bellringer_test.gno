@@ -1,4 +1,4 @@
-package bellringer_v3
+package bellringer_v4
 
 import (
 	"chain"
@@ -12,13 +12,14 @@ import (
 	"gno.land/p/nt/uassert/v0"
 )
 
-var bellAddr = chain.PackageAddress("gno.land/r/demo/bellringer_v3")
+var bellAddr = chain.PackageAddress("gno.land/r/demo/bellringer_v4")
 
 // resetState clears realm globals. The test runner resets TestBanker balances
 // between test functions but keeps realm globals, which cannot happen on chain.
 func resetState() {
 	bells = map[string]Bell{}
 	openIDs = nil
+	settledOrder = nil
 	reservedTips = 0
 	credits = map[string]int64{}
 	creditOrder = nil
@@ -28,6 +29,16 @@ func resetState() {
 	history = nil
 	keepers = nil
 	keeperIndex = map[string]int{}
+	outRings = 0
+	outOnTime = 0
+	outDelay = 0
+	outPaid = 0
+	outCallers = map[string]bool{}
+	teamRings = 0
+	teamOnTime = 0
+	teamDelay = 0
+	teamPaid = 0
+	teamCallers = map[string]bool{}
 	graceSeconds = DefaultGraceSeconds
 }
 
@@ -132,7 +143,7 @@ func TestValidators(_ realm, t *testing.T) {
 	if !validLabel("Last orders! Round 3 (demo)") || validLabel("") || validLabel("a|b") || validLabel("[x](evil)") || validLabel("two\nlines") {
 		t.Fatal("label validation")
 	}
-	if !validTarget("gno.land/r/g1abc/lastorders_v4") || validTarget("gno.land/p/demo/x") || validTarget("gno.land/r/x y") || validTarget("gno.land/r/a|b") {
+	if !validTarget("gno.land/r/g1abc/lastorders_v5") || validTarget("gno.land/p/demo/x") || validTarget("gno.land/r/x y") || validTarget("gno.land/r/a|b") {
 		t.Fatal("target validation")
 	}
 	if !validAction("Close") || validAction("close") || validAction("Close()") || validAction("") {
@@ -463,6 +474,7 @@ func TestRenderDashboard(cur realm, t *testing.T) {
 		"# 🔔 Bell Tower", "Due now", "Nothing is due", "Upcoming bells", "later bell", "in 58m 30s",
 		"`Expire(\"quest-1\")`", "Recently rung", "🔔 Rung", "Keeper leaderboard", "| 1 | `" + keeper.String() + "` | 1 | 0.005 GNOT |",
 		"Reserved for waiting bells: 0.006 GNOT", "Unclaimed stray GNOT",
+		"Live stats", "Outside users", "Team tests",
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("dashboard is missing %q:\n%s", want, out)
@@ -474,5 +486,152 @@ func TestRenderDashboard(cur realm, t *testing.T) {
 	}
 	if !strings.Contains(Render("bell/999"), "Bell not found") {
 		t.Fatal("unknown bell page")
+	}
+}
+
+// --- v4: flat gas and attached-only funding -------------------------------
+
+// TestFlatGasAfterManyRings proves stored state stays bounded after far more
+// rings than bell 9 ever saw: after 120 rings plus 60 settled one-shot bells,
+// every slice and map that once grew forever is at its cap, so gas per ring
+// stays flat.
+func TestFlatGasAfterManyRings(cur realm, t *testing.T) {
+	resetState()
+	patron := testutils.TestAddress("flat-patron")
+	signer := testutils.TestAddress("flat-signer")
+	keeper := testutils.TestAddress("flat-keeper")
+	path := "gno.land/r/demo/flattavern"
+	tip := int64(5000)
+	const rings = 120
+
+	asUser(patron, int64(rings+1)*tip)
+	testing.SetRealm(testing.NewUserRealm(patron))
+	TopUp(cross(cur), path)
+	asRealm(path, signer)
+	testing.SetRealm(testing.NewCodeRealm(path))
+	id := ScheduleRepeatingFromRealm(cross(cur), nil, "flat gas bell", time.Now().Add(time.Minute), 60, "Close", "", tip)
+
+	for i := 0; i < rings; i++ {
+		bell := bells[id]
+		bell.DueAt = time.Now().Add(-time.Second)
+		bells[id] = bell
+		asRealm(path, keeper)
+		testing.SetRealm(testing.NewCodeRealm(path))
+		Ring(cross(cur), id)
+	}
+	bell := GetBell(id)
+	if bell.Rings != rings || totalRings != rings {
+		t.Fatalf("expected %d rings, got %d (total %d)", rings, bell.Rings, totalRings)
+	}
+	if len(history) != historyLimit || len(settledOrder) != 0 || len(bells) != 1 || len(openIDs) != 1 {
+		t.Fatalf("state must stay bounded: history=%d settled=%d bells=%d open=%d",
+			len(history), len(settledOrder), len(bells), len(openIDs))
+	}
+
+	// Now settle 60 one-shot bells; only the newest 50 may be kept.
+	user := testutils.TestAddress("flat-user")
+	target := "gno.land/r/demo/flattarget"
+	for i := 0; i < settledLimit+10; i++ {
+		asUser(user, tip)
+		testing.SetRealm(testing.NewUserRealm(user))
+		one := ScheduleIn(cross(cur), "one shot", 60, target, "Tick", "")
+		b := bells[one]
+		b.DueAt = time.Now().Add(-time.Second)
+		bells[one] = b
+		asRealm(target, keeper)
+		testing.SetRealm(testing.NewCodeRealm(target))
+		Ring(cross(cur), one)
+	}
+	if len(settledOrder) != settledLimit || len(bells) != settledLimit+1 {
+		t.Fatalf("settled bells must be pruned to %d: settledOrder=%d bells=%d",
+			settledLimit, len(settledOrder), len(bells))
+	}
+	if len(history) != historyLimit {
+		t.Fatalf("history must stay at %d, got %d", historyLimit, len(history))
+	}
+	assertBooks(t)
+	stats := LiveStats()
+	if stats.Rings != rings+settledLimit+10 || stats.Callers != 2 {
+		t.Fatalf("outside stats: %+v", stats)
+	}
+}
+
+// TestPullNeedsAttachedGNOT proves a realm cannot pay a tip out of coins
+// already sitting in any balance: the pull is capped at the GNOT attached
+// to the current transaction, so stray GNOT can never fund a free bell.
+func TestPullNeedsAttachedGNOT(cur realm, t *testing.T) {
+	resetState()
+	signer := testutils.TestAddress("pull-signer")
+	path := "gno.land/r/demo/pullrealm"
+	// The realm holds stray GNOT and passes a real chain banker — still
+	// rejected because nothing is attached to this transaction.
+	testing.IssueCoins(chain.PackageAddress(path), ugnot(100000))
+	asRealm(path, signer)
+	testing.SetRealm(testing.NewCodeRealm(path))
+	uassert.AbortsContains(t, cur, "attached to this transaction", func() {
+		testing.SetRealm(testing.NewCodeRealm(path))
+		pay := banker.NewBanker(banker.BankerTypeRealmSend, cur)
+		ScheduleFromRealm(cross(cur), pay, "free ride", time.Now().Add(time.Hour), "Act", "", 5000)
+	})
+	asRealm(path, signer)
+	testing.SetRealm(testing.NewCodeRealm(path))
+	uassert.AbortsContains(t, cur, "attached to this transaction", func() {
+		testing.SetRealm(testing.NewCodeRealm(path))
+		pay := banker.NewBanker(banker.BankerTypeRealmSend, cur)
+		DepositCredit(cross(cur), pay, 5000)
+	})
+	// Attaching less than the pull asks for is rejected too.
+	asRealm(path, signer)
+	testing.IssueCoins(chain.PackageAddress(path), ugnot(5000))
+	testing.SetOriginSend(ugnot(4000))
+	uassert.AbortsContains(t, cur, "attached to this transaction", func() {
+		testing.SetRealm(testing.NewCodeRealm(path))
+		pay := banker.NewBanker(banker.BankerTypeRealmSend, cur)
+		ScheduleFromRealm(cross(cur), pay, "short change", time.Now().Add(time.Hour), "Act", "", 5000)
+	})
+}
+
+// TestTeamTestStatsSeparated proves demo-realm and deployer bells are
+// counted as Team tests and never as outside users.
+func TestTeamTestStatsSeparated(cur realm, t *testing.T) {
+	resetState()
+	signer := testutils.TestAddress("stats-signer")
+	keeper := testutils.TestAddress("stats-keeper")
+	user := testutils.TestAddress("stats-user")
+	teamPath := "gno.land/r/demo/lastorders_v5"
+	outsidePath := "gno.land/r/demo/someoneelse"
+	tip := int64(5000)
+
+	// One outside bell (a user calling Schedule directly).
+	asUser(user, tip)
+	testing.SetRealm(testing.NewUserRealm(user))
+	outID := ScheduleIn(cross(cur), "outside bell", 60, outsidePath, "Tick", "")
+	// One team-test bell (scheduled by a bundled demo realm).
+	asUser(user, tip)
+	testing.SetRealm(testing.NewUserRealm(user))
+	TopUp(cross(cur), teamPath)
+	asRealm(teamPath, signer)
+	testing.SetRealm(testing.NewCodeRealm(teamPath))
+	teamID := ScheduleFromRealm(cross(cur), nil, "team test", time.Now().Add(time.Minute), "Close", "", tip)
+
+	for _, id := range []string{outID, teamID} {
+		b := bells[id]
+		b.DueAt = time.Now().Add(-time.Second)
+		bells[id] = b
+	}
+	asRealm(outsidePath, keeper)
+	testing.SetRealm(testing.NewCodeRealm(outsidePath))
+	Ring(cross(cur), outID)
+	asRealm(teamPath, keeper)
+	testing.SetRealm(testing.NewCodeRealm(teamPath))
+	Ring(cross(cur), teamID)
+
+	out := LiveStats()
+	if out.Rings != 1 || out.Callers != 1 || out.TipsPaid != tip {
+		t.Fatalf("outside stats must count only the user's bell: %+v", out)
+	}
+	team := TeamTestStats()
+	if team.Rings != 1 || team.Callers != 1 || team.TipsPaid != tip {
+		t.Fatalf("team stats: %+v", team)
 	}
 }

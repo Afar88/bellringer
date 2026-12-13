@@ -1,7 +1,7 @@
-// Package questtimer_v4 escrows GNOT rewards for quests with deadlines.
+// Package questtimer_v5 escrows GNOT rewards for quests with deadlines.
 // Many quests can be open at once: each quest's Bellringer bell carries the
 // quest ID as its argument, so the keeper calls Expire("<questID>").
-package questtimer_v4
+package questtimer_v5
 
 import (
 	"chain"
@@ -13,14 +13,17 @@ import (
 	"time"
 
 	"gno.land/p/demo/bellhelper"
-	bellringer "gno.land/r/demo/bellringer_v3"
+	bellringer "gno.land/r/demo/bellringer_v4"
 )
 
 const (
 	QUEST_TIP     int64 = 5000
 	MaxReward     int64 = 1000000000000
 	MaxOpenQuests       = 100
-	selfPath            = "gno.land/r/demo/questtimer_v4"
+	selfPath            = "gno.land/r/demo/questtimer_v5"
+	// keptQuests bounds stored state: settled quests are pruned oldest
+	// first so gas stays flat no matter how many quests are posted.
+	keptQuests = 50
 )
 
 type Quest struct {
@@ -79,7 +82,6 @@ func postQuest(cur realm, title string, deadline time.Time, reward int64) string
 
 	id := strconv.Itoa(nextQuest)
 	nextQuest++
-	// Bellringer pulls exactly the tip with a banker limited to the GNOT the
 	// poster attached; the reward stays escrowed here.
 	pay := banker.NewBanker(banker.BankerTypeOriginSend, cur)
 	bellID := bellringer.ScheduleFromRealm(cross(cur), pay, "Quest "+id+": "+title, deadline, "Expire", id, QUEST_TIP)
@@ -90,6 +92,7 @@ func postQuest(cur realm, title string, deadline time.Time, reward int64) string
 	quests[id] = quest
 	questOrder = append(questOrder, id)
 	openCount++
+	pruneQuests()
 	chain.Emit("QuestPosted", "questID", id, "bellID", bellID, "poster", quest.Poster.String(), "reward", strconv.FormatInt(reward, 10))
 	return id
 }
@@ -137,6 +140,16 @@ func Expire(cur realm, questID string) {
 
 func send(cur realm, to address, amount int64) {
 	banker.NewBanker(banker.BankerTypeRealmSend, cur).SendCoins(cur.Address(), to, chain.NewCoins(chain.NewCoin("ugnot", amount)))
+}
+
+func pruneQuests() {
+	for len(questOrder) > keptQuests {
+		if quests[questOrder[0]].Status == "Open" {
+			break
+		}
+		delete(quests, questOrder[0])
+		questOrder = questOrder[1:]
+	}
 }
 
 func mustQuest(id string) Quest {
