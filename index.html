@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bellringer · An alarm clock for Gno.land realms</title>
+<meta name="description" content="Bellringer is an alarm clock for Gno.land realms: a realm schedules a bell with a small GNOT tip, and when it is due any keeper rings it and is paid.">
+<meta property="og:title" content="Bellringer · An alarm clock for Gno.land realms">
+<meta property="og:description" content="A realm schedules a bell with a small GNOT tip. When it is due, any keeper rings it and is paid. Live on Onyx testnet.">
+<meta property="og:image" content="bell-tower.jpg">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔔</text></svg>">
+<style>
+:root{
+  --oak:#2a1a10; --oak2:#3a2416; --oak3:#4b2f1c;
+  --brass:#d4a24c; --brass2:#f0c873; --brassd:#9c6f24;
+  --cream:#f6ead2; --parch:#efdfbf; --ink:#2b1d12; --muted:#c9b48e;
+  --ember:#c4552b; --ale:#e8a93a;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--oak);color:var(--cream);font-family:var(--sans);line-height:1.6;font-size:16px}
+a{color:var(--brass2)}
+.wrap{max-width:960px;margin:0 auto;padding:0 20px}
+section{padding:56px 0}
+h1,h2,h3{font-family:var(--serif);font-weight:700;line-height:1.15;margin:0 0 .5em}
+h2{font-size:clamp(1.6rem,5vw,2.3rem);color:var(--brass2)}
+h2 small{display:block;font-family:var(--sans);font-size:.8rem;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);font-weight:600;margin-bottom:.6em}
+p{margin:0 0 1em}
+code{font-family:var(--mono);font-size:.9em}
+
+/* nav */
+nav{position:sticky;top:0;z-index:5;background:rgba(42,26,16,.92);backdrop-filter:blur(6px);border-bottom:1px solid rgba(212,162,76,.25)}
+nav .wrap{display:flex;align-items:center;justify-content:space-between;height:56px}
+nav .brand{font-family:var(--serif);font-weight:700;font-size:1.15rem;color:var(--cream);text-decoration:none}
+nav .links{display:flex;gap:16px;font-size:.9rem}
+nav .links a{color:var(--muted);text-decoration:none}
+nav .links a:hover{color:var(--brass2)}
+@media (max-width:560px){nav .links .opt{display:none}}
+
+/* hero */
+.hero{position:relative;overflow:hidden;padding:64px 0 72px;
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 0%,rgba(240,200,115,.22),transparent 70%),
+    repeating-linear-gradient(90deg,var(--oak) 0 38px,#2e1d12 38px 40px,var(--oak) 40px 120px);
+  border-bottom:6px solid var(--brassd)}
+.hero .wrap{text-align:center}
+.bell{width:120px;height:auto;margin:0 auto 18px;display:block;transform-origin:50% 6%;animation:swing 3.4s ease-in-out infinite}
+@keyframes swing{0%,100%{transform:rotate(0)}20%{transform:rotate(9deg)}40%{transform:rotate(-7deg)}55%{transform:rotate(4deg)}70%{transform:rotate(0)}}
+@media (prefers-reduced-motion:reduce){.bell{animation:none}}
+.kicker{display:inline-block;font-size:.78rem;letter-spacing:.2em;text-transform:uppercase;color:var(--oak);background:var(--brass);padding:5px 12px;border-radius:2px;font-weight:700;margin-bottom:18px}
+.hero h1{font-size:clamp(2.6rem,11vw,5rem);color:var(--cream);letter-spacing:-.01em;margin-bottom:.15em;text-shadow:0 3px 0 rgba(0,0,0,.35)}
+.pitch{font-family:var(--serif);font-size:clamp(1.2rem,4.6vw,1.6rem);color:var(--brass2);margin-bottom:.6em}
+.sub{max-width:640px;margin:0 auto 28px;color:var(--parch);opacity:.92}
+.btns{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:12px 22px;border-radius:4px;font-weight:700;text-decoration:none;font-size:1rem}
+.btn.primary{background:linear-gradient(180deg,var(--brass2),var(--brass));color:var(--oak);box-shadow:0 3px 0 var(--brassd)}
+.btn.ghost{border:2px solid var(--brass);color:var(--brass2)}
+.btn:active{transform:translateY(2px)}
+@media (max-width:480px){.btns .btn{width:100%}}
+.netnote{margin-top:18px;font-size:.85rem;color:var(--muted)}
+
+/* parchment sections */
+.parch{background:var(--cream);color:var(--ink)}
+.parch h2{color:var(--oak3)}
+.parch h2 small{color:var(--brassd)}
+.parch a{color:#8a4a17}
+
+/* steps */
+.steps{list-style:none;padding:0;margin:28px 0 0;display:grid;gap:18px}
+@media (min-width:760px){.steps{grid-template-columns:repeat(3,1fr)}}
+.steps li{background:#fffaf0;border:1px solid #e0cba3;border-top:5px solid var(--brass);border-radius:6px;padding:22px 20px;position:relative}
+.steps .n{font-family:var(--serif);font-size:2.2rem;color:var(--brass);line-height:1;display:block;margin-bottom:6px}
+.steps h3{font-size:1.25rem;color:var(--oak3)}
+.steps p{margin:0;font-size:.97rem}
+.flow{margin-top:24px;padding:14px 16px;background:var(--oak);color:var(--parch);border-radius:6px;font-family:var(--mono);font-size:.82rem;overflow-x:auto;white-space:nowrap}
+.flow b{color:var(--brass2);font-weight:600}
+
+/* demos */
+.demos{display:grid;gap:18px;margin-top:24px}
+@media (min-width:760px){.demos{grid-template-columns:1fr 1fr}}
+.card{background:var(--oak2);border:1px solid rgba(212,162,76,.3);border-radius:8px;padding:22px}
+.card h3{color:var(--brass2);font-size:1.3rem}
+.card p{color:var(--parch);font-size:.97rem}
+.card a.more{font-weight:700;text-decoration:none}
+figure{margin:28px 0 0}
+figure img{width:100%;height:auto;display:block;border-radius:6px;border:3px solid var(--brassd)}
+figcaption{font-size:.85rem;color:var(--muted);margin-top:8px}
+.shots{display:grid;gap:20px}
+@media (min-width:760px){.shots{grid-template-columns:1.1fr 1fr;align-items:start}}
+
+/* proof */
+.proofhead{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:6px}
+.badge{display:inline-block;font-size:.75rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:4px 10px;border-radius:20px}
+.badge.ok{background:#2f6b3a;color:#eaf7ea}
+.badge.wait{background:var(--ale);color:var(--oak)}
+.ledger{list-style:none;margin:18px 0 0;padding:0;border-top:2px solid #d9c39a}
+.ledger li{display:grid;grid-template-columns:28px 1fr;gap:4px 12px;padding:14px 0;border-bottom:1px dashed #d9c39a}
+.ledger .dot{width:22px;height:22px;border-radius:50%;background:var(--brass);color:var(--oak);font-weight:700;font-size:.75rem;display:flex;align-items:center;justify-content:center;margin-top:2px}
+.ledger strong{color:var(--oak3)}
+.ledger .what{font-size:.95rem}
+.ledger .tx{grid-column:2;font-family:var(--mono);font-size:.78rem;word-break:break-all}
+.pkg{margin-top:28px;display:grid;gap:14px}
+@media (min-width:760px){.pkg{grid-template-columns:1fr 1fr}}
+.pkg .box{background:#fffaf0;border:1px solid #e0cba3;border-radius:6px;padding:18px}
+.pkg .box h3{font-size:1.1rem;color:var(--oak3)}
+.pkg .box ul{margin:0;padding-left:18px;font-size:.93rem}
+.pkg .box li{margin:4px 0}
+
+/* code */
+pre{margin:0;background:#1c120b;color:#f3e3c0;border:1px solid rgba(212,162,76,.35);border-left:5px solid var(--brass);border-radius:6px;padding:16px 18px;overflow-x:auto;font-family:var(--mono);font-size:.82rem;line-height:1.6}
+pre .c{color:#a8916b}
+pre .k{color:var(--brass2)}
+pre .s{color:#e7a774}
+.codecap{font-size:.92rem;color:var(--parch);margin:22px 0 10px}
+
+/* judges */
+.judge{list-style:none;padding:0;margin:20px 0 0;display:grid;gap:12px}
+.judge li{background:#fffaf0;border:1px solid #e0cba3;border-left:5px solid var(--ember);border-radius:6px;padding:16px 18px}
+.judge li strong{display:block;color:var(--oak3);font-family:var(--serif);font-size:1.1rem;margin-bottom:2px}
+.judge li p{margin:0;font-size:.95rem}
+.caveat{margin-top:22px;font-size:.88rem;color:#6b5236}
+
+footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:.9rem;border-top:6px solid var(--brassd);background:#22150c}
+footer a{color:var(--brass2)}
+footer .f-bell{font-size:1.8rem;display:block;margin-bottom:6px}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="brand" href="#top">🔔 Bellringer</a>
+    <div class="links">
+      <a href="#how">How it works</a>
+      <a href="#proof">Proof</a>
+      <a class="opt" href="#quickstart">Quickstart</a>
+      <a class="opt" href="#judges">Judges</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <div class="wrap">
+    <svg class="bell" viewBox="0 0 120 130" aria-hidden="true">
+      <defs>
+        <linearGradient id="g" x1="0" x2="1">
+          <stop offset="0" stop-color="#9c6f24"/><stop offset=".45" stop-color="#f0c873"/><stop offset="1" stop-color="#9c6f24"/>
+        </linearGradient>
+      </defs>
+      <rect x="54" y="2" width="12" height="12" rx="3" fill="#9c6f24"/>
+      <path d="M60 12c-22 0-34 18-34 44v22L14 96v8h92v-8L94 78V56c0-26-12-44-34-44z" fill="url(#g)" stroke="#6e4c17" stroke-width="2"/>
+      <rect x="14" y="100" width="92" height="6" rx="3" fill="#6e4c17"/>
+      <circle cx="60" cy="116" r="9" fill="#d4a24c" stroke="#6e4c17" stroke-width="2"/>
+      <path d="M40 40c4-10 10-14 16-15" stroke="#fff3d0" stroke-width="4" stroke-linecap="round" fill="none" opacity=".55"/>
+    </svg>
+    <span class="kicker">Gnome Tavern hackathon · Gno.land</span>
+    <h1>Bellringer</h1>
+    <p class="pitch">An alarm clock for Gno.land realms.</p>
+    <p class="sub">A blockchain never wakes itself up. Bellringer turns the missing transaction into an open, tip-funded job: a realm schedules a <em>bell</em> with a small GNOT tip, and when it is due, any keeper rings it and is paid.</p>
+    <div class="btns">
+      <a class="btn primary" href="https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v4">🔔 Live Bell Tower demo</a>
+      <a class="btn ghost" href="https://github.com/Afar88/bellringer">GitHub repo</a>
+    </div>
+    <p class="netnote">Live on Onyx testnet (<code>onyx-1</code>). Mainnet submission is awaiting package approval (<a href="#mainnet">status</a>).</p>
+  </div>
+</header>
+
+<section class="parch" id="how">
+  <div class="wrap">
+    <h2><small>How it works</small>A realm sets the alarm. A keeper rings it.</h2>
+    <p>Raffles, quests, escrows and auctions can store a deadline, but someone has to send the transaction that acts on it. Bellringer is a pull model: the realm pays the tip up front, and open keepers race for it.</p>
+    <ol class="steps">
+      <li><span class="n">1</span><h3>Schedule a bell</h3><p>A realm calls <code>ScheduleFromRealm</code> (one-shot) or <code>ScheduleRepeatingFromRealm</code> (every N seconds) and pays a small GNOT tip into the Bell Tower.</p></li>
+      <li><span class="n">2</span><h3>A keeper rings it</h3><p>Keepers read <code>DueBellQueue</code>. Once a bell is due, a keeper calls the realm's action, passing the bell's argument if it has one. The action does its work and calls <code>Ring</code>.</p></li>
+      <li><span class="n">3</span><h3>The keeper is paid</h3><p>The Bell Tower checks the caller is the bell's target realm and that the bell is due and unsettled, then pays the tip to the transaction's signer.</p></li>
+    </ol>
+    <div class="flow"><b>Realm</b> schedules bell + tip → <b>Bell Tower</b> → <b>Keeper</b> calls realm action → action calls <b>Ring</b> → tip → <b>Keeper</b></div>
+  </div>
+</section>
+
+<section id="demos">
+  <div class="wrap">
+    <h2><small>Two demo realms on the Bell Tower</small>Last orders, and quests that run out of time</h2>
+    <div class="demos">
+      <div class="card">
+        <h3>🍺 The Last Orders Tavern</h3>
+        <p>The Bell Tower rings "last orders" on a repeating bell. Every ring closes the round, pays the pot to a ticket holder and opens the next round. Buy a ticket with Adena, watch the countdown, and ring the bell yourself to earn the tip.</p>
+        <a class="more" href="https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v5">Open the Tavern on Onyx →</a>
+      </div>
+      <div class="card">
+        <h3>🗺️ Quest Timer</h3>
+        <p>Many quests at once, each with its own bell carrying the quest ID as its argument. When a quest's time runs out, a keeper rings <code>Expire("&lt;questID&gt;")</code> and the quest is expired and refunded.</p>
+        <a class="more" href="https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v5">Open Quest Timer on Onyx →</a>
+      </div>
+    </div>
+    <div class="shots">
+      <figure>
+        <img src="bell-tower.jpg" width="1520" height="1340" loading="lazy" alt="Bell Tower dashboard on Onyx testnet showing rings, on-time rate and recently rung bells">
+        <figcaption>The Bell Tower dashboard on Onyx testnet (screenshot from the repo README).</figcaption>
+      </figure>
+      <figure>
+        <img src="quest-timer.jpg" width="1520" height="560" loading="lazy" alt="Quest Timer on Onyx testnet: three demo quests expired by their bells and refunded">
+        <figcaption>Quest Timer on Onyx testnet: three demo quests expired by their bells and refunded.</figcaption>
+      </figure>
+    </div>
+    <p style="margin-top:22px">🎬 <a href="https://youtu.be/npQvLYLsKVA">Watch the demo video (1:36)</a></p>
+  </div>
+</section>
+
+<section class="parch" id="proof">
+  <div class="wrap">
+    <h2><small>Proof on chain</small>Signed transactions, not slides</h2>
+    <div class="proofhead"><span class="badge ok">Onyx testnet · v4</span></div>
+    <p><a href="https://github.com/Afar88/bellringer/actions/runs/48856401841">Demo run #18</a> (2026-12-11, Onyx testnet, commit <code>6526b18</code>): a repeating bell rang twice, then finished when its prepaid credit ran out, and a bell with an argument rang <code>Expire("3")</code>.</p>
+    <ol class="ledger">
+      <li><span class="dot">1</span><div class="what"><strong>Open the tavern.</strong> <code>OpenBar</code> with 2 prepaid rings; repeating bell #5 every 60s.</div><a class="tx" href="https://gnoscan.io/transactions/details?txhash=D081BA904C02967C42CAF6703978E689C886AE120777D8CCBC1CB22E918BCDCD&amp;chainId=onyx-1">0IG6kEwClnxCyvZwOXjmiciGrhIHd9jMvByyLpGLzc0=</a></li>
+      <li><span class="dot">2</span><div class="what"><strong>Buy a round 1 ticket.</strong> <code>BuyTicket()</code></div><a class="tx" href="https://gnoscan.io/transactions/details?txhash=A2CF651B8B8DE5CEAA0A4E36E51AD67D8EE41CCDAAE6C5FCB27F2ED705405DDF&amp;chainId=onyx-1">os9lG4uN5c6qCk425RrWfY7kHM2q5sX8sn8u1wVAXd8=</a></li>
+      <li><span class="dot">3</span><div class="what"><strong>Post a quest.</strong> Quest 3; bell #6 carries argument <code>3</code>.</div><a class="tx" href="https://gnoscan.io/transactions/details?txhash=38AACE6830F80ADD1553E1ACE2B04A11C48620C69C5A394A6D5E480B3678FD23&amp;chainId=onyx-1">OKrOaDD4Ct0VU+Gs4rBKEcSGIMacWjlKbV5ICzZ4/SM=</a></li>
+      <li><span class="dot">4</span><div class="what"><strong>Keeper ring 1 (repeating bell).</strong> Keeper calls <code>Close()</code>: bell #5 rung (1st), round 2 opened.</div><a class="tx" href="https://gnoscan.io/transactions/details?txhash=6BA33BA696A7609E7BE8532317666DF538DC167D3D471E943059B5FC24117F15&amp;chainId=onyx-1">a6M7ppanYJ576FMjF2Zt9TjcFn09Rx6UMFm1/CQRfxU=</a></li>
+      <li><span class="dot">5</span><div class="what"><strong>Keeper rings the argument bell.</strong> Keeper calls <code>Expire("3")</code>: bell #6 rung, quest expired.</div><a class="tx" href="https://gnoscan.io/transactions/details?txhash=9017F4BB69B81D26D917AF754FAAF752EEAE816BB83A9620252F2559EE2A431E&amp;chainId=onyx-1">kBf0u2m4HSbZF691T6r3Uu6ugWu4OpYgJS8lWe4qQx4=</a></li>
+      <li><span class="dot">6</span><div class="what"><strong>Buy a round 2 ticket.</strong> <code>BuyTicket()</code></div><a class="tx" href="https://gnoscan.io/transactions/details?txhash=4208E96331536C3A54A01F994816CAADEEDA9634B875CCB401F584C105013AC6&amp;chainId=onyx-1">QgjpYzFTbDpUoB+ZSBbKre7aljS4dcy0AfWEwQUBOsY=</a></li>
+      <li><span class="dot">7</span><div class="what"><strong>Keeper ring 2 (repeating bell).</strong> Keeper calls <code>Close()</code>: bell #5 rung (2nd), credit spent, so the bell is finished and the bar closed.</div><a class="tx" href="https://gnoscan.io/transactions/details?txhash=0A0749408C548EAB3CC16D902821B6F3BB04CB3CB3749952BFAD11CE508E426D&amp;chainId=onyx-1">CgdJQIxUjqs8wW2QKCG287sEyzyzdJlSv60RzlCOQm0=</a></li>
+    </ol>
+
+    <div class="pkg">
+      <div class="box">
+        <h3>Deployed on Onyx testnet (v4)</h3>
+        <ul>
+          <li><a href="https://github.com/Afar88/bellringer/actions/runs/48834736652">Deploy run 48834736652</a> (2026-12-11)</li>
+          <li>Bell Tower deploy tx: <a href="https://gnoscan.io/transactions/details?txhash=52F0CF8D3A8F8831421AB48412198110FBA3B7D3CE026E491DDF9A688640AA99&amp;chainId=onyx-1">gnoscan</a></li>
+          <li>Tavern deploy tx: <a href="https://gnoscan.io/transactions/details?txhash=824C8BA5216F708105187857F0AD0536F89B0CF8077BF5653AEC09DDA767C6C9&amp;chainId=onyx-1">gnoscan</a></li>
+          <li>Quest Timer deploy tx: <a href="https://gnoscan.io/transactions/details?txhash=E272C0D1164FDF190A937556104980AE3707E1CA59BB80880168F65BB7246F69&amp;chainId=onyx-1">gnoscan</a></li>
+          <li><a href="https://onyx.testnets.gno.land/p/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellhelper">bellhelper package</a></li>
+        </ul>
+      </div>
+      <div class="box" id="mainnet">
+        <h3>Gno.land mainnet (<code>gnoland-1</code>) <span class="badge wait">Pending approval</span></h3>
+        <p style="font-size:.93rem;margin-bottom:.5em">The same four packages were submitted on 2026-12-11 by <a href="https://github.com/Afar88/bellringer/actions/runs/48836145584">Deploy run 48836145584</a>. Mainnet runs with <code>code_submission_policy = inert</code>, so each package goes live when a Gno.land package approver enables it.</p>
+        <p style="font-size:.93rem;margin:0">As of 2026-12-12 (per the README), <code>bellhelper</code> is live on mainnet and the three realms are still waiting for approval, so use the testnet links.</p>
+      </div>
+    </div>
+    <p class="caveat">Full record: <a href="https://github.com/Afar88/bellringer/blob/main/DEMO_RESULTS.md">DEMO_RESULTS.md</a>. Earlier v3 proof: <a href="https://github.com/Afar88/bellringer/actions/runs/47390186928">Demo run #10</a> (2026-12-04).</p>
+  </div>
+</section>
+
+<section id="quickstart">
+  <div class="wrap">
+    <h2><small>Quickstart</small>Add a bell to your realm in three lines</h2>
+    <p class="codecap">Inside your schedule function: check the tip, take a banker limited to this message, schedule the bell.</p>
+<pre><span class="k">bellhelper</span>.RequireUgnot(<span class="s">5000</span>)                              <span class="c">// 1. check the tip</span>
+pay := <span class="k">banker</span>.NewBanker(banker.BankerTypeOriginSend, cur)  <span class="c">// 2. banker limited to this message</span>
+bellID = <span class="k">bellringer</span>.ScheduleFromRealm(cross(cur), pay,     <span class="c">// 3. schedule the bell</span>
+    <span class="s">"settle escrow"</span>, dueAt, <span class="s">"Settle"</span>, <span class="s">""</span>, <span class="s">5000</span>)</pre>
+    <p class="codecap">Then, in the action the keeper calls once the bell is due:</p>
+<pre><span class="k">func</span> Settle(cur realm) {
+    <span class="c">// ...your own checks and settlement...</span>
+    <span class="k">bellringer</span>.Ring(cross(cur), bellID)
+}</pre>
+    <p class="codecap">Imports: <code>gno.land/p/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellhelper</code> and <code>gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v4</code>. Full guide: <a href="https://github.com/Afar88/bellringer/blob/main/docs/ADD_A_BELL.md">ADD_A_BELL.md</a> · smallest example: <a href="https://github.com/Afar88/bellringer/tree/main/examples/hello_bell">examples/hello_bell</a>.</p>
+    <p class="codecap">Run your own keeper (anyone can ring a due bell; the first successful ring takes the tip):</p>
+<pre><span class="k">export</span> KEEPER_MNEMONIC=<span class="s">'your keeper wallet mnemonic'</span>
+<span class="k">export</span> BELLRINGER_PATH=<span class="s">'gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v4'</span>
+<span class="k">export</span> GNOLAND_RPC=<span class="s">'https://rpc.onyx.testnets.gno.land:443'</span> GNOLAND_CHAIN_ID=<span class="s">'onyx-1'</span>
+cd keeper &amp;&amp; go run .     <span class="c"># always-on, polls every 2s</span></pre>
+    <p class="codecap">In the repo, a GitHub Actions keeper runs on an external cron-job.org timer every minute, with the workflow's own five-minute schedule as a backup.</p>
+  </div>
+</section>
+
+<section class="parch" id="judges">
+  <div class="wrap">
+    <h2><small>For judges</small>Test it in about two minutes</h2>
+    <ul class="judge">
+      <li><strong>Option A: in your browser with Adena</strong><p>Add the Onyx network (chain ID <code>onyx-1</code>, RPC <code>https://rpc.onyx.testnets.gno.land:443</code>), get test GNOT from the <a href="https://faucet.gno.land">faucet</a>, open the <a href="https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v5">Tavern</a>, buy a ticket (or open the bar first), wait for the countdown, and ring the bell yourself to earn the 0.005 GNOT tip. Refresh: the round is settled and the <a href="https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v4">Bell Tower</a> shows the ring and the keeper on the leaderboard.</p></li>
+      <li><strong>Option B: one click, no wallet</strong><p>In the repo, open <a href="https://github.com/Afar88/bellringer/actions">Actions</a> → Demo → Run workflow. In about 5 minutes it opens the tavern, buys tickets, posts a quest, runs the keeper twice and checks the results on chain. Every transaction hash is printed in the run summary.</p></li>
+      <li><strong>Read the code</strong><p>Bell Tower: <a href="https://github.com/Afar88/bellringer/tree/main/realms/bellringer_v4"><code>realms/bellringer_v4</code></a> · Tavern: <a href="https://github.com/Afar88/bellringer/tree/main/realms/lastorders_v5"><code>realms/lastorders_v5</code></a> · Quest Timer: <a href="https://github.com/Afar88/bellringer/tree/main/realms/questtimer_v5"><code>realms/questtimer_v5</code></a> · Keeper: <a href="https://github.com/Afar88/bellringer/tree/main/keeper"><code>keeper/</code></a>. CI runs the Gno tests and the Go keeper tests on pull requests and pushes to main.</p></li>
+      <li><strong>Read the security notes</strong><p>Who can ring, who gets refunds, how bells are funded, and the known limits (demo-only randomness in the tavern, testnet resets) are in the <a href="https://github.com/Afar88/bellringer#security-notes">README security notes</a>.</p></li>
+    </ul>
+    <p class="caveat">Onyx is a testnet and may reset. The tavern picks winners from the block height, which is predictable: it is a demo, not for valuable prizes.</p>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span class="f-bell">🔔</span>
+    <p>Bellringer · built for the Gnome Tavern hackathon on Gno.land</p>
+    <p><a href="https://github.com/Afar88/bellringer">GitHub</a> · <a href="https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v4">Bell Tower (Onyx)</a> · <a href="https://youtu.be/npQvLYLsKVA">Demo video</a> · <a href="https://github.com/Afar88/bellringer/blob/main/docs/ADD_A_BELL.md">Add a bell</a></p>
+  </div>
+</footer>
+</body>
+</html>
