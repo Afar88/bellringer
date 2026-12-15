@@ -162,9 +162,10 @@ footer .f-bell{font-size:1.8rem;display:block;margin-bottom:6px}
     <p class="sub">A blockchain never wakes itself up. Bellringer turns the missing transaction into an open, tip-funded job: a realm schedules a <em>bell</em> with a small GNOT tip, and when it is due, any keeper rings it and is paid.</p>
     <div class="btns">
       <a class="btn primary" href="https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v4">🔔 Live Bell Tower demo</a>
+      <a class="btn ghost" href="https://gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v4">⛓ On mainnet</a>
       <a class="btn ghost" href="https://github.com/Afar88/bellringer">GitHub repo</a>
     </div>
-    <p class="netnote">Live on Onyx testnet (<code>onyx-1</code>). Mainnet submission is awaiting package approval (<a href="#mainnet">status</a>).</p>
+    <p class="netnote">Live on Gno.land mainnet (<code>gnoland-1</code>) and Onyx testnet (<code>onyx-1</code>). <a href="#mainnet">Mainnet details</a>.</p>
   </div>
 </header>
 
@@ -237,9 +238,14 @@ footer .f-bell{font-size:1.8rem;display:block;margin-bottom:6px}
         </ul>
       </div>
       <div class="box" id="mainnet">
-        <h3>Gno.land mainnet (<code>gnoland-1</code>) <span class="badge wait">Pending approval</span></h3>
-        <p style="font-size:.93rem;margin-bottom:.5em">The same four packages were submitted on 2026-12-11 by <a href="https://github.com/Afar88/bellringer/actions/runs/48836145584">Deploy run 48836145584</a>. Mainnet runs with <code>code_submission_policy = inert</code>, so each package goes live when a Gno.land package approver enables it.</p>
-        <p style="font-size:.93rem;margin:0">As of 2026-12-12 (per the README), <code>bellhelper</code> is live on mainnet and the three realms are still waiting for approval, so use the testnet links.</p>
+        <h3>Gno.land mainnet (<code>gnoland-1</code>) <span class="badge ok">Live</span></h3>
+        <p style="font-size:.93rem;margin-bottom:.5em">Submitted on 2026-12-11 by <a href="https://github.com/Afar88/bellringer/actions/runs/48836145584">Deploy run 48836145584</a>. All three realms passed the Gno.land package checks (GPAS) on 2026-12-15 and are enabled.</p>
+        <p style="font-size:.93rem;margin:0 0 .4em">Realm path: <code>gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v4</code></p>
+        <ul>
+          <li><a href="https://gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v4">Bell Tower (bellringer_v4)</a></li>
+          <li><a href="https://gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v5">Last Orders Tavern (lastorders_v5)</a></li>
+          <li><a href="https://gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v5">Quest Timer (questtimer_v5)</a></li>
+        </ul>
       </div>
     </div>
     <p class="caveat">Full record: <a href="https://github.com/Afar88/bellringer/blob/main/DEMO_RESULTS.md">DEMO_RESULTS.md</a>. Earlier v3 proof: <a href="https://github.com/Afar88/bellringer/actions/runs/47390186928">Demo run #10</a> (2026-12-04).</p>
