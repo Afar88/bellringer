@@ -6,14 +6,21 @@ The hero demo is **The Last Orders Tavern**: the Bell Tower rings "last orders" 
 
 ## How to test in 2 minutes
 
-**Live now on Onyx testnet (chain ID `onyx-1`):**
+**Live on Gno.land mainnet (`gnoland-1`):**
+
+- 🍺 Last Orders Tavern: https://gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v5
+- 🔔 Bell Tower dashboard (live usage stats): https://gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v4
+- 🗺️ Quest Timer: https://gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v5
+- 📦 bellhelper package: https://gno.land/p/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellhelper
+
+**Free demo on Onyx testnet (`onyx-1`, no real GNOT):**
 
 - 🍺 Last Orders Tavern: https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v5
-- 🔔 Bell Tower dashboard (live usage stats): https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v4
+- 🔔 Bell Tower dashboard: https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v4
 - 🗺️ Quest Timer: https://onyx.testnets.gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v5
 - 📦 bellhelper package: https://onyx.testnets.gno.land/p/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellhelper
 
-> **Mainnet (`gnoland-1`) status:** the same four packages were submitted on 2026-12-11 from the same deployer key ([Deploy run](https://github.com/Afar88/bellringer/actions/runs/48836145584)). Gno.land mainnet runs with `code_submission_policy = inert`, so each package goes live when a Gno.land package approver enables it. As of 2026-12-12, `bellhelper` is live on mainnet and the three realms are still waiting for approval, so use the testnet links above. Mainnet paths, once enabled: [Tavern](https://gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/lastorders_v5) · [Bell Tower](https://gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellringer_v4) · [Quest Timer](https://gno.land/r/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/questtimer_v5) · [bellhelper](https://gno.land/p/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellhelper)
+All four packages have been live on Gno.land mainnet since 2026-12-15 (submitted on 2026-12-11 by [Deploy run 48836145584](https://github.com/Afar88/bellringer/actions/runs/48836145584)).
 
 Realm paths (same on both networks):
 
@@ -32,8 +39,8 @@ gno.land/p/g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e/bellhelper
 
 **Option A: in your browser with Adena (about 2 minutes)**
 
-1. Install the [Adena](https://www.adena.app/) wallet. On mainnet you need a little GNOT; to test for free, add the Onyx network (chain ID `onyx-1`, RPC `https://rpc.onyx.testnets.gno.land:443`), get test GNOT from the [faucet](https://faucet.gno.land) and use the testnet links.
-2. Open the **Tavern** link above.
+1. Install the [Adena](https://www.adena.app/) wallet. On mainnet you need a little GNOT and use the mainnet links. To test for free, add the Onyx network (chain ID `onyx-1`, RPC `https://rpc.onyx.testnets.gno.land:443`), get test GNOT from the [faucet](https://faucet.gno.land) and use the testnet links.
+2. Open a **Tavern** link above (mainnet, or testnet for free).
    - If a round is open, tap **🍺 Buy a ticket**. gnoweb opens the call pre-filled with 0.01 GNOT; connect Adena and sign.
    - If the bar is closed, tap **🍻 Open the bar** (attaches 0.015 GNOT, which prepays three rounds), then buy a ticket.
 3. Watch the countdown. When it reaches zero the bell is due: a keeper rings it, or tap **Ring the bell yourself** and earn the 0.005 GNOT tip.
@@ -116,7 +123,7 @@ KEEPER_MODE=once KEEPER_STRICT=1 go run .               # a single poll that fai
 
 Or with Docker: `docker build -t bellringer-keeper . && docker run -e KEEPER_MNEMONIC=... bellringer-keeper`.
 
-- The keeper needs `gnokey` v1.8.0 on its PATH (the Docker image includes it) and a little Onyx GNOT for gas.
+- The keeper needs `gnokey` v1.8.0 on its PATH (the Docker image includes it) and a little GNOT for gas (test GNOT on Onyx, real GNOT on mainnet).
 - Gas is automatic: the keeper simulates each ring first. If the simulation runs out of gas it retries with 4x more until it gets a recommendation, then sends the ring with that amount plus 30%. The only limit is the chain's own block gas limit (3 billion on Onyx), read from the RPC at startup. Set `KEEPER_MAX_GAS` only if you want a lower spending limit; a bell over the limit is skipped with a yellow warning instead of failing the run. Keep a little GNOT in the keeper wallet, since heavier rings cost more. (Fixed 2026-12-06: the keeper had a fixed 20M cap, and the tavern's repeating bell grew to 20.78M.)
 - **RPC outages are not failures.** Every call to the Onyx RPC (reading the queue, simulating, broadcasting) is retried on timeouts, connection errors and HTTP 502/503/504, up to 3 tries with 2s and 5s pauses, so a bad minute costs under a minute. If the chain is still unreachable, a once-mode run prints the yellow warning `Onyx RPC unreachable, skipping this tick` and exits 0, because the next minute's run polls again. Set `KEEPER_STRICT=1` to fail the run on an outage instead (the Demo workflow does). A broadcast that timed out or got a 504 is never resent, since it may have landed; the next poll re-reads the queue and only rings bells that are still due. Real errors (a bad mnemonic, a realm panic, a transaction rejected for a logic reason) are not retried and still fail the run. (Added 2026-12-08, after the Onyx RPC timed out and returned 504s for about 13 minutes and failed ten keeper runs in a row.)
 - Each queue row is `id|target|Action` or `id|target|Action|arg`. Every field is checked against a strict pattern before use, commands run as argument arrays (never a shell), and the argument can never be read as a flag.
@@ -147,7 +154,7 @@ All packages are under the deployer `g1lvrf0372249rx0tp6wcx4pcekhe2pqxsry8g7e`, 
 
 ### v4 on Gno.land mainnet (`gnoland-1`)
 
-Submitted by [Deploy run 48836145584](https://github.com/Afar88/bellringer/actions/runs/48836145584) on 2026-12-11, in dependency order (parked until a package approver enables them):
+Submitted by [Deploy run 48836145584](https://github.com/Afar88/bellringer/actions/runs/48836145584) on 2026-12-11, in dependency order. All four have been live on mainnet since 2026-12-15:
 
 | Package | Deploy transaction |
 |---|---|
